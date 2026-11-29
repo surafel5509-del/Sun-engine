@@ -38,14 +38,10 @@ data class Vector2(
     
     // Arithmetic operators
     operator fun plus(other: Vector2): Vector2 = Vector2(x + other.x, y + other.y)
-    operator fun plusAssign(other: Vector2) { x += other.x; y += other.y }
     operator fun minus(other: Vector2): Vector2 = Vector2(x - other.x, y - other.y)
-    operator fun minusAssign(other: Vector2) { x -= other.x; y -= other.y }
     operator fun unaryMinus(): Vector2 = Vector2(-x, -y)
     operator fun times(scalar: Float): Vector2 = Vector2(x * scalar, y * scalar)
-    operator fun timesAssign(scalar: Float) { x *= scalar; y *= scalar }
     operator fun div(scalar: Float): Vector2 = Vector2(x / scalar, y / scalar)
-    operator fun divAssign(scalar: Float) { x /= scalar; y /= scalar }
     operator fun times(other: Vector2): Vector2 = Vector2(x * other.x, y * other.y)
     
     // Component-wise operations
@@ -80,10 +76,10 @@ data class Vector2(
     fun cross(other: Vector2): Float = x * other.y - y * other.x
     
     fun angle(): Float = atan2(y, x)
-    fun angleDeg(): Float = angle() * 180f / PI
+    fun angleDeg(): Float = angle() * 180f / PI.toFloat()
     
     fun angleTo(other: Vector2): Float = atan2(cross(other), dot(other))
-    fun angleToDeg(other: Vector2): Float = angleTo(other) * 180f / PI
+    fun angleToDeg(other: Vector2): Float = angleTo(other) * 180f / PI.toFloat()
     
     fun rotate(angle: Float): Vector2 {
         val cosA = cos(angle)
@@ -97,7 +93,7 @@ data class Vector2(
     
     fun rotated(angle: Float): Vector2 = copy().rotate(angle)
     
-    fun rotateDeg(degrees: Float): Vector2 = rotate(degrees * PI / 180f)
+    fun rotateDeg(degrees: Float): Vector2 = rotate(degrees * PI.toFloat() / 180f)
     fun rotatedDeg(degrees: Float): Vector2 = copy().rotateDeg(degrees)
     
     fun distanceTo(other: Vector2): Float = sqrt((x - other.x).pow(2) + (y - other.y).pow(2))

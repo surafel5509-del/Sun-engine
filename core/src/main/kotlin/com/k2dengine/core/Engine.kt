@@ -108,7 +108,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         if (!_running) return
         
         val currentTime = System.nanoTime()
-        var deltaTime = (currentTime - _lastFrameTime) / 1_000_000_000.0
+        var deltaTime = ((currentTime - _lastFrameTime) / 1_000_000_000.0).toFloat()
         _lastFrameTime = currentTime
         
         // Clamp delta time
@@ -125,7 +125,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         
         // Handle scene transitions
         if (SceneManager.isTransitioning) {
-            val transitionComplete = SceneManager.updateTransition(deltaTime.toFloat())
+            val transitionComplete = SceneManager.updateTransition(deltaTime)
             if (transitionComplete) {
                 // Transition handled in SceneManager
             }
@@ -133,7 +133,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         
         if (!_paused) {
             // Update input
-            inputManager.update(deltaTime.toFloat())
+            inputManager.update(deltaTime)
             
             // Fixed timestep for physics
             if (useFixedTimestep && SceneManager.currentScene != null) {
@@ -148,27 +148,30 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
             }
             
             // Variable timestep updates
-            SceneManager.currentScene?.update(deltaTime.toFloat())
-            scriptManager.update(deltaTime.toFloat())
-            uiManager.update(deltaTime.toFloat())
+            SceneManager.currentScene?.update(deltaTime)
+            scriptManager.update(deltaTime)
+            uiManager.update(deltaTime)
             
             // Physics variable step (if not using fixed)
             if (!useFixedTimestep) {
-                physicsManager?.step(deltaTime.toFloat())
+                physicsManager?.step(deltaTime)
             }
             
             // Late updates
-            SceneManager.currentScene?.lateUpdate(deltaTime.toFloat())
+            SceneManager.currentScene?.lateUpdate(deltaTime)
         }
         
         // Render
-        renderFrame(deltaTime.toFloat())
+        renderFrame(deltaTime)
+
+        // Clear one-frame input edges once every system has seen them
+        inputManager.endFrame()
     }
     
     private fun renderFrame(deltaTime: Float) {
         // Clear screen
         Gdx.gl.glClearColor(clearColor.r, clearColor.g, clearColor.b, clearColor.a)
-        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         
         // Render scene
         SceneManager.currentScene?.let { scene ->
@@ -238,7 +241,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
     
     // Time
     val deltaTime: Float get() = Gdx.graphics.deltaTime
-    val time: Double get() = Gdx.graphics.getDeltaTime() // This is wrong, need proper time
+    val time: Double get() = System.nanoTime() / 1_000_000_000.0
     val frameCount: Long get() = _frameCount
     
     // Screen

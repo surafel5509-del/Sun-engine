@@ -39,10 +39,10 @@ data class Color(
             if (cleanHex.length == 6) cleanHex += "FF"
             val value = cleanHex.toLong(16)
             return Color(
-                ((value >> 24) & 0xFF) / 255f,
-                ((value >> 16) & 0xFF) / 255f,
-                ((value >> 8) & 0xFF) / 255f,
-                (value & 0xFF) / 255f
+                ((value shr 24) and 0xFFL).toFloat() / 255f,
+                ((value shr 16) and 0xFFL).toFloat() / 255f,
+                ((value shr 8) and 0xFFL).toFloat() / 255f,
+                (value and 0xFFL).toFloat() / 255f
             )
         }
         

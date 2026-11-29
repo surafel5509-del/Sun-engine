@@ -264,8 +264,6 @@ class PlayerMovement : Behaviour() {
     }
     
     override fun onCollisionEnter(other: com.k2dengine.physics.Collider) {
-        // Check if collision is from below (ground)
-        val contact = other.gameObject.getComponent<com.k2dengine.physics.Collider>()?.body?.contactList
         // Simplified ground check
         if (other.gameObject.name == "Ground" || other.gameObject.name.startsWith("Platform")) {
             _grounded = true
@@ -372,7 +370,7 @@ class SinWaveBehaviour : Behaviour() {
     
     override fun onUpdate(deltaTime: Float) {
         _time += deltaTime
-        val offset = sin(_time * frequency * 2f * PI) * amplitude
+        val offset = sin(_time * frequency * 2f * PI.toFloat()) * amplitude
         
         when (axis) {
             Axis.X -> transform.position.x = _startPos.x + offset

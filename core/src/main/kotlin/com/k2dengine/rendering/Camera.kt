@@ -134,9 +134,16 @@ class Camera(
     val viewProjectionMatrix: Matrix3 get() = Matrix3().apply {
         val proj = _gdxCamera.combined
         // Convert 4x4 to 3x3 (ignoring Z)
-        this[0, 0] = proj.m00; this[0, 1] = proj.m01; this[0, 2] = proj.m03
-        this[1, 0] = proj.m10; this[1, 1] = proj.m11; this[1, 2] = proj.m13
-        this[2, 0] = 0f;       this[2, 1] = 0f;       this[2, 2] = 1f
+        val v = proj.`val`
+        this[0, 0] = v[com.badlogic.gdx.math.Matrix4.M00]
+        this[0, 1] = v[com.badlogic.gdx.math.Matrix4.M01]
+        this[0, 2] = v[com.badlogic.gdx.math.Matrix4.M03]
+        this[1, 0] = v[com.badlogic.gdx.math.Matrix4.M10]
+        this[1, 1] = v[com.badlogic.gdx.math.Matrix4.M11]
+        this[1, 2] = v[com.badlogic.gdx.math.Matrix4.M13]
+        this[2, 0] = 0f
+        this[2, 1] = 0f
+        this[2, 2] = 1f
     }
     
     companion object {

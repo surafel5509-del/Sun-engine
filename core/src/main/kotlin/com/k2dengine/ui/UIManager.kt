@@ -17,6 +17,7 @@ import com.k2dengine.math.Rect
 import com.k2dengine.math.Vector2
 import com.k2dengine.rendering.RenderManager
 import kotlinx.coroutines.channels.Channel
+import kotlin.math.max
 import kotlinx.coroutines.channels.ReceiveChannel
 import com.k2dengine.core.Engine
 import com.k2dengine.Debug
@@ -45,8 +46,8 @@ class UIManager {
     private var _focusedWidget: UIWidget? = null
     
     // Events
+    internal val _uiEventChannel = Channel<UIEvent>(100)
     val uiEvents: ReceiveChannel<UIEvent> = _uiEventChannel
-    private val _uiEventChannel = Channel<UIEvent>(100)
     
     // Style
     var defaultFont: BitmapFont? = null
@@ -88,7 +89,7 @@ class UIManager {
     }
     
     fun resize(width: Int, height: Int) {
-        _stage?.viewport.update(width, height, true)
+        _stage?.viewport?.update(width, height, true)
     }
     
     fun update(deltaTime: Float) {
@@ -218,7 +219,7 @@ class UIManager {
     @Suppress("UNUSED_PARAMETER")
     fun button(text: String, style: ButtonStyle = ButtonStyle(), onClick: (() -> Unit)? = null): UIWidget {
         val btn = UIButton(text, style)
-        onClick?.let { btn.onClick = it }
+        onClick?.let { btn.onClickHandler = it }
         return addWidget(btn)
     }
     
@@ -326,11 +327,19 @@ abstract class UIWidget(
     var visible: Boolean = true,
     var showDebugBounds: Boolean = false
 ) {
-    var onClick: (() -> Unit)? = null
-    var onHoverEnter: () -> Unit = {}
-    var onHoverExit: () -> Unit = {}
-    var onDrag: (com.k2dengine.math.Vector2) -> Unit = { _ -> }
-    
+    /** Optional click callback (equivalent to overriding [onClick]). */
+    var onClickHandler: (() -> Unit)? = null
+
+    open fun onClick() {
+        onClickHandler?.invoke()
+    }
+
+    open fun onHoverEnter() {}
+
+    open fun onHoverExit() {}
+
+    open fun onDrag(delta: com.k2dengine.math.Vector2) {}
+
     abstract fun update(deltaTime: Float)
     abstract fun draw(batch: com.badlogic.gdx.graphics.g2d.SpriteBatch)
     
@@ -441,10 +450,16 @@ class UIButton(
         bounds = com.k2dengine.math.Rect(0f, 0f, max(glyphLayout.width + 20f, 80f), max(glyphLayout.height + 10f, 30f))
     }
     
-    override fun update(deltaTime: Float) {
-        // Handle press state
+    override fun onClick() {
+        if (!enabled) return
+        pressed = true
+        onClickHandler?.invoke()
     }
-    
+
+    override fun update(deltaTime: Float) {
+        if (!Gdx.input.isButtonPressed(0)) pressed = false
+    }
+
     override fun draw(batch: SpriteBatch) {
         if (!visible) return
         

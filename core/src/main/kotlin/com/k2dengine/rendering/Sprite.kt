@@ -106,7 +106,7 @@ class Sprite(
     fun setPosition(x: Float, y: Float): Sprite { position.set(x, y); return this }
     fun setPosition(pos: Vector2): Sprite { position.set(pos); return this }
     fun setRotation(degrees: Float): Sprite { rotation = degrees; return this }
-    fun setRotationRad(radians: Float): Sprite { rotation = radians * 180f / PI; return this }
+    fun setRotationRad(radians: Float): Sprite { rotation = radians * 180f / PI.toFloat(); return this }
     fun setScale(x: Float, y: Float): Sprite { scale.set(x, y); return this }
     fun setScale(scale: Vector2): Sprite { this.scale.set(scale); return this }
     fun setScaleUniform(scale: Float): Sprite { this.scale.set(scale, scale); return this }

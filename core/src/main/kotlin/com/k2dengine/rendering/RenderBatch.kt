@@ -58,11 +58,12 @@ class RenderBatch(
     fun setProjectionMatrix(matrix: Matrix3) {
         projectionMatrix = matrix
         // Convert to 4x4 for LibGDX
-        val m4 = com.badlogic.gdx.math.Matrix4()
-        m4.set(matrix.values[0], matrix.values[3], 0f, matrix.values[6],
-               matrix.values[1], matrix.values[4], 0f, matrix.values[7],
-               0f, 0f, 1f, 0f,
-               0f, 0f, 0f, 1f)
+        val m4 = com.badlogic.gdx.math.Matrix4(floatArrayOf(
+            matrix.values[0], matrix.values[1], 0f, 0f,
+            matrix.values[3], matrix.values[4], 0f, 0f,
+            0f, 0f, 1f, 0f,
+            matrix.values[6], matrix.values[7], 0f, 1f
+        ))
         _batch.setProjectionMatrix(m4)
     }
     
@@ -71,11 +72,12 @@ class RenderBatch(
     // Transform
     fun setTransformMatrix(matrix: Matrix3) {
         transformMatrix = matrix
-        val m4 = com.badlogic.gdx.math.Matrix4()
-        m4.set(matrix.values[0], matrix.values[3], 0f, matrix.values[6],
-               matrix.values[1], matrix.values[4], 0f, matrix.values[7],
-               0f, 0f, 1f, 0f,
-               0f, 0f, 0f, 1f)
+        val m4 = com.badlogic.gdx.math.Matrix4(floatArrayOf(
+            matrix.values[0], matrix.values[1], 0f, 0f,
+            matrix.values[3], matrix.values[4], 0f, 0f,
+            0f, 0f, 1f, 0f,
+            matrix.values[6], matrix.values[7], 0f, 1f
+        ))
         _batch.setTransformMatrix(m4)
     }
     
@@ -172,7 +174,7 @@ class RenderBatch(
         val angle = kotlin.math.atan2(dy, dx) * 180f / kotlin.math.PI.toFloat()
 
         _batch.draw(
-            RenderManager.whiteTexture,
+            com.badlogic.gdx.graphics.g2d.TextureRegion(RenderManager.whiteTexture),
             x1, y1, 0f, thickness * 0.5f, length, thickness, 1f, 1f, angle
         )
         

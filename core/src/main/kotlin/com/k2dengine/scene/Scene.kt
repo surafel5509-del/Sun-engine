@@ -34,6 +34,10 @@ class Scene(val name: String = "Scene") : CoroutineScope by CoroutineScope(Super
         fun clear() { _scenes.clear() }
     }
     
+    init {
+        _scenes[name] = this
+    }
+
     internal val _rootObjects = mutableListOf<GameObject>()
     internal val _allObjects = mutableListOf<GameObject>()
     internal val _objectsToAdd = mutableListOf<GameObject>()
@@ -200,17 +204,15 @@ class Scene(val name: String = "Scene") : CoroutineScope by CoroutineScope(Super
         return _allObjects.filter { it.tag == tag }
     }
     
-    @Suppress("UNCHECKED_CAST")
-    fun <T : Component> findObjectOfType(): T? {
+    inline fun <reified T : Component> findObjectOfType(): T? {
         for (go in _allObjects) {
             val comp = go.getComponent<T>()
             if (comp != null) return comp
         }
         return null
     }
-    
-    @Suppress("UNCHECKED_CAST")
-    fun <T : Component> findObjectsOfType(): List<T> {
+
+    inline fun <reified T : Component> findObjectsOfType(): List<T> {
         val result = mutableListOf<T>()
         for (go in _allObjects) {
             result.addAll(go.getComponents<T>())
@@ -221,6 +223,30 @@ class Scene(val name: String = "Scene") : CoroutineScope by CoroutineScope(Super
     // Scene persistence
     fun getDontDestroyObjects(): List<GameObject> = _dontDestroyOnLoad.toList()
     
+    /** Destroys every object in the scene and unregisters it. */
+    fun dispose() {
+        for (go in _allObjects.toList()) {
+            go.destroy()
+        }
+        _allObjects.clear()
+        _rootObjects.clear()
+        isLoaded = false
+        isActive = false
+        if (current === this) current = null
+    }
+
+    /** Destroys every object in the scene and unregisters it. */
+    fun dispose() {
+        for (go in _allObjects.toList()) {
+            go.destroy()
+        }
+        _allObjects.clear()
+        _rootObjects.clear()
+        isLoaded = false
+        isActive = false
+        if (current === this) current = null
+    }
+
     fun clear() {
         for (go in _allObjects.toList()) {
             go.destroy()

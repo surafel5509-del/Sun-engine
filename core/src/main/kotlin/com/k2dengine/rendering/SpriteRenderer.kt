@@ -95,7 +95,7 @@ class SpriteRenderer : Component() {
     private fun updateSpriteFromTransform() {
         sprite?.let { s ->
             s.position.set(transform.worldPosition)
-            s.rotation = transform.worldRotation * 180f / PI
+            s.rotation = transform.worldRotation * 180f / PI.toFloat()
             s.scale.set(transform.worldScale)
         }
     }
@@ -178,11 +178,12 @@ class Material(
                 is com.k2dengine.math.Vector2 -> shader.setUniformf(name, value.x, value.y)
                 is com.k2dengine.math.Color -> shader.setUniformf(name, value.r, value.g, value.b, value.a)
                 is com.k2dengine.math.Matrix3 -> {
-                    val m4 = com.badlogic.gdx.math.Matrix4()
-                    m4.set(value.values[0], value.values[3], 0f, value.values[6],
-                           value.values[1], value.values[4], 0f, value.values[7],
-                           0f, 0f, 1f, 0f,
-                           0f, 0f, 0f, 1f)
+                    val m4 = com.badlogic.gdx.math.Matrix4(floatArrayOf(
+                        value.values[0], value.values[1], 0f, 0f,
+                        value.values[3], value.values[4], 0f, 0f,
+                        0f, 0f, 1f, 0f,
+                        value.values[6], value.values[7], 0f, 1f
+                    ))
                     shader.setUniformMatrix(name, m4)
                 }
                 is com.badlogic.gdx.math.Matrix4 -> shader.setUniformMatrix(name, value)

@@ -78,18 +78,47 @@ class Transform(
         // Note: In a full implementation, we'd propagate to children
     }
     
+    // Convenience setters
+    fun setPosition(x: Float, y: Float): Transform {
+        position.set(x, y)
+        markLocalDirty()
+        return this
+    }
+
+    fun setPosition(pos: Vector2): Transform = setPosition(pos.x, pos.y)
+
+    fun setScale(x: Float, y: Float): Transform {
+        scale.set(x, y)
+        markLocalDirty()
+        return this
+    }
+
+    fun setScale(s: Vector2): Transform = setScale(s.x, s.y)
+
+    fun setRotation(radians: Float): Transform {
+        rotation = radians
+        markLocalDirty()
+        return this
+    }
+
+    fun setRotationDeg(degrees: Float): Transform = setRotation(degrees * PI.toFloat() / 180f)
+
+    fun rotateDeg(degrees: Float): Transform = rotateLocal(degrees * PI.toFloat() / 180f)
+
+    fun translate(x: Float, y: Float): Transform = translate(Vector2(x, y))
+
     // Transform operations
     fun translate(localOffset: Vector2): Transform {
-        position += localOffset
+        position = position + localOffset
         markLocalDirty()
         return this
     }
     
     fun translateWorld(worldOffset: Vector2): Transform {
         if (parent != null) {
-            position += parent!!.worldMatrix.inverted()!!.mulDir(worldOffset)
+            position = position + parent!!.worldMatrix.inverted()!!.mulDir(worldOffset)
         } else {
-            position += worldOffset
+            position = position + worldOffset
         }
         markLocalDirty()
         return this
@@ -112,7 +141,7 @@ class Transform(
     }
     
     fun scaleLocal(factor: Vector2): Transform {
-        scale *= factor
+        scale = scale * factor
         markLocalDirty()
         return this
     }

@@ -35,7 +35,7 @@ class RenderManager {
     
     // Shape renderer for debug drawing
     private val _shapeRenderer = ShapeRenderer()
-    var shapeRenderer: ShapeRenderer get() = _shapeRenderer
+    val shapeRenderer: ShapeRenderer get() = _shapeRenderer
     
     // Cameras
     private val _cameras = mutableListOf<Camera>()
@@ -138,7 +138,7 @@ class RenderManager {
                 renderer.sprite?.let { sprite ->
                     // Update sprite transform from GameObject
                     sprite.position.set(renderer.transform.worldPosition)
-                    sprite.rotation = renderer.transform.worldRotation * 180f / PI
+                    sprite.rotation = renderer.transform.worldRotation * 180f / PI.toFloat()
                     sprite.scale.set(renderer.transform.worldScale)
                     sprite.color.set(renderer.color)
                     sprite.flipX = renderer.flipX

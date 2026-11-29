@@ -103,27 +103,16 @@ class GameObject(
         return addComponent(component)
     }
     
-    @Suppress("UNCHECKED_CAST")
-    fun <T : Component> getComponent(): T? {
-        for (c in _components) {
-            if (c is T) return c
-        }
-        return null
-    }
+    inline fun <reified T : Component> getComponent(): T? =
+        _components.filterIsInstance<T>().firstOrNull()
     
     @Suppress("UNCHECKED_CAST")
     inline fun <reified T : Component> getOrAddComponent(): T {
         return getComponent<T>() ?: addComponent<T>()
     }
     
-    @Suppress("UNCHECKED_CAST")
-    fun <T : Component> getComponents(): List<T> {
-        val result = mutableListOf<T>()
-        for (c in _components) {
-            if (c is T) result.add(c)
-        }
-        return result
-    }
+    inline fun <reified T : Component> getComponents(): List<T> =
+        _components.filterIsInstance<T>()
     
     fun removeComponent(component: Component): Boolean {
         val index = _components.indexOf(component)
@@ -227,7 +216,7 @@ class GameObject(
     
     internal fun sceneUnloadRecursive() {
         for (component in _components) {
-            component.onSceneUnload()
+            component._sceneUnload()
         }
         for (child in _children) {
             child.sceneUnloadRecursive()
@@ -240,7 +229,7 @@ class GameObject(
         if (_activeInHierarchy != newActiveInHierarchy) {
             _activeInHierarchy = newActiveInHierarchy
             for (component in _components) {
-                if (newActiveInHierarchy) component.onEnable() else component.onDisable()
+                if (newActiveInHierarchy) component._enable() else component._disable()
             }
             for (child in _children) {
                 child.updateActiveInHierarchy()
@@ -289,7 +278,7 @@ class GameObject(
     }
     
     fun setRotationDeg(degrees: Float): GameObject {
-        transform.rotation = degrees * PI / 180f
+        transform.rotation = degrees * PI.toFloat() / 180f
         return this
     }
     
@@ -316,35 +305,45 @@ class GameObject(
     fun isInLayerMask(mask: Int): Boolean = (1 shl layer) and mask != 0
     
     // Search
-    inline fun <reified T : Component> getComponentInChildren(): T? {
-        for (child in _children) {
-            val comp = child.getComponent<T>()
-            if (comp != null) return comp
-            val found = child.getComponentInChildren<T>()
-            if (found != null) return found
+    /** All components of [type] on this object and its descendants. */
+    fun collectComponentsInChildren(type: Class<out Component>): List<Component> {
+        val result = mutableListOf<Component>()
+        fun walk(go: GameObject) {
+            for (component in go._components) {
+                if (type.isInstance(component)) result.add(component)
+            }
+            for (child in go._children) walk(child)
         }
-        return null
-    }
-    
-    inline fun <reified T : Component> getComponentsInChildren(): List<T> {
-        val result = mutableListOf<T>()
-        for (child in _children) {
-            result.addAll(child.getComponents<T>())
-            result.addAll(child.getComponentsInChildren<T>())
-        }
+        for (child in _children) walk(child)
         return result
     }
-    
+
+    @Suppress("UNCHECKED_CAST")
+    inline fun <reified T : Component> getComponentInChildren(): T? =
+        collectComponentsInChildren(T::class.java).firstOrNull() as T?
+
+    @Suppress("UNCHECKED_CAST")
+    inline fun <reified T : Component> getComponentsInChildren(): List<T> =
+        collectComponentsInChildren(T::class.java) as List<T>
+
     inline fun <reified T : Component> getComponentInParent(): T? {
-        return _parent?.getComponent<T>() ?: _parent?.getComponentInParent<T>()
+        var current = _parent
+        while (current != null) {
+            val found = current.getComponent<T>()
+            if (found != null) return found
+            current = current._parent
+        }
+        return null
     }
     
     // Static find methods (delegate to scene)
     companion object {
         fun find(name: String): GameObject? = Scene.current?.findByName(name)
         fun findWithTag(tag: String): GameObject? = Scene.current?.findByTag(tag)
-        fun findObjectsOfType<T : Component>(): List<T> = Scene.current?.findObjectsOfType<T>() ?: emptyList()
-        fun findObjectOfType<T : Component>(): T? = Scene.current?.findObjectOfType<T>()
+        inline fun <reified T : Component> findObjectsOfType(): List<T> =
+            Scene.current?.findObjectsOfType<T>() ?: emptyList()
+        inline fun <reified T : Component> findObjectOfType(): T? =
+            Scene.current?.findObjectOfType<T>()
         fun dontDestroyOnLoad(gameObject: GameObject) = Scene.current?.dontDestroyOnLoad(gameObject)
     }
     

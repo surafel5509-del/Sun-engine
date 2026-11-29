@@ -1,25 +1,17 @@
 package com.k2dengine.assets
 
 import com.badlogic.gdx.Gdx
-import com.badlogic.gdx.assets.AssetManager as GdxAssetManager
-import com.badlogic.gdx.assets.loaders.FileHandleResolver
-import com.badlogic.gdx.assets.loaders.resolvers.InternalFileHandleResolver
 import com.badlogic.gdx.audio.Music
 import com.badlogic.gdx.audio.Sound
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.Pixmap
-import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.Texture as GdxTexture
 import com.badlogic.gdx.graphics.g2d.BitmapFont
-import com.badlogic.gdx.graphics.g2d.TextureAtlas
+import com.badlogic.gdx.graphics.g2d.TextureAtlas as GdxTextureAtlas
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator
-import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGeneratorLoader
-import com.badlogic.gdx.graphics.g2d.freetype.FreetypeFontLoader
-import com.badlogic.gdx.utils.Json
 import com.k2dengine.audio.AudioClip
-import com.k2dengine.rendering.Sprite
 import com.k2dengine.rendering.Texture as K2DTexture
 import com.k2dengine.rendering.TextureAtlas as K2DTextureAtlas
-import com.k2dengine.rendering.TextureRegion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,550 +20,288 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
-import com.k2dengine.core.Engine
 
 /**
- * Asset management system with async loading, caching, and reference counting.
+ * Handle to a (possibly still loading) asset.
  */
-class AssetManager : CoroutineScope by CoroutineScope(SupervisorJob()) {
-    
-    private val _gdxAssetManager = GdxAssetManager()
-    private val _cache = ConcurrentHashMap<String, AssetEntry<*>>()
-    private val _referenceCounts = ConcurrentHashMap<String, Int>()
-    private val _loadingCallbacks = mutableMapOf<String, mutableListOf<(AssetEntry<*>) -> Unit>>()
-    private val _loadQueue = Channel<LoadRequest>(100)
-    private val _loadEvents = Channel<LoadEvent>(100)
-    
-    val loadEvents: ReceiveChannel<LoadEvent> = _loadEvents
-    val progress: Float get() = _gdxAssetManager.progress
-    val isLoading: Boolean get() = _gdxAssetManager.update()
-    
-    // Loaders registered
-    private var _loadersInitialized = false
-    
-    fun initialize() {
-        if (!_loadersInitialized) {
-            // Register FreeType font loader
-            _gdxAssetManager.setLoader(FreeTypeFontGenerator::class.java, FreeTypeFontGeneratorLoader(InternalFileHandleResolver()))
-            _gdxAssetManager.setLoader(BitmapFont::class.java, FreetypeFontLoader(InternalFileHandleResolver()))
-            
-            // Start load queue processor
-            launch { processLoadQueue() }
-            
-            _loadersInitialized = true
-        }
-    }
-    
-    fun update(deltaTime: Float): Boolean {
-        return _gdxAssetManager.update()
-    }
-    
-    fun finishLoading() {
-        _gdxAssetManager.finishLoading()
-    }
-    
-    fun finishLoadingAsset(assetName: String) {
-        _gdxAssetManager.finishLoadingAsset(assetName)
-    }
-    
-    // ========================================================================
-    // Texture Loading
-    // ========================================================================
-    
-    fun loadTexture(path: String, params: TextureLoader.TextureParams? = null): AssetHandle<Texture> {
-        val key = "texture:$path"
-        return getOrLoad(key, path, params) { p ->
-            val texture = Texture(p)
-            K2DTexture(texture)
-        }
-    }
-    
-    fun loadTextureAsync(path: String, callback: (AssetHandle<Texture>) -> Unit, params: TextureLoader.TextureParams? = null) {
-        val key = "texture:$path"
-        loadAsync(key, path, params, callback) { p ->
-            val texture = Texture(p)
-            K2DTexture(texture)
-        }
-    }
-    
-    // ========================================================================
-    // TextureAtlas Loading
-    // ========================================================================
-    
-    fun loadTextureAtlas(path: String): AssetHandle<TextureAtlas> {
-        val key = "atlas:$path"
-        return getOrLoad(key, path, null) { p ->
-            TextureAtlas(p)
-            K2DTextureAtlas(TextureAtlas(p))
-        }
-    }
-    
-    fun loadTextureAtlasAsync(path: String, callback: (AssetHandle<TextureAtlas>) -> Unit) {
-        val key = "atlas:$path"
-        loadAsync(key, path, null, callback) { p ->
-            TextureAtlas(p)
-            K2DTextureAtlas(TextureAtlas(p))
-        }
-    }
-    
-    // ========================================================================
-    // BitmapFont Loading
-    // ========================================================================
-    
-    fun loadFont(path: String, size: Int, params: FontLoader.FontParams? = null): AssetHandle<BitmapFont> {
-        val key = "font:$path:$size"
-        return getOrLoad(key, path, params) { p ->
-            val generator = FreeTypeFontGenerator(p)
-            val parameter = FreetypeFontLoader.FreeTypeFontLoaderParameter().apply {
-                fontFileName = p.name()
-                fontParameters.size = size
-                params?.applyTo(this)
-            }
-            val font = generator.generateFont(parameter)
-            generator.dispose()
-            font
-        }
-    }
-    
-    fun loadFontAsync(path: String, size: Int, callback: (AssetHandle<BitmapFont>) -> Unit, params: FontLoader.FontParams? = null) {
-        val key = "font:$path:$size"
-        loadAsync(key, path, params, callback) { p ->
-            val generator = FreeTypeFontGenerator(p)
-            val parameter = FreetypeFontLoader.FreeTypeFontLoaderParameter().apply {
-                fontFileName = p.name()
-                fontParameters.size = size
-                params?.applyTo(this)
-            }
-            val font = generator.generateFont(parameter)
-            generator.dispose()
-            font
-        }
-    }
-    
-    // ========================================================================
-    // Audio Loading
-    // ========================================================================
-    
-    fun loadMusic(path: String): AssetHandle<Music> {
-        val key = "music:$path"
-        return getOrLoad(key, path, null) { p -> Gdx.audio.newMusic(p) }
-    }
-    
-    fun loadMusicAsync(path: String, callback: (AssetHandle<Music>) -> Unit) {
-        val key = "music:$path"
-        loadAsync(key, path, null, callback) { p -> Gdx.audio.newMusic(p) }
-    }
-    
-    fun loadSound(path: String): AssetHandle<Sound> {
-        val key = "sound:$path"
-        return getOrLoad(key, path, null) { p -> Gdx.audio.newSound(p) }
-    }
-    
-    fun loadSoundAsync(path: String, callback: (AssetHandle<Sound>) -> Unit) {
-        val key = "sound:$path"
-        loadAsync(key, path, null, callback) { p -> Gdx.audio.newSound(p) }
-    }
-    
-    fun loadAudioClip(clip: AudioClip): AssetHandle<*> {
-        return if (clip.isMusic) loadMusic(clip.path) else loadSound(clip.path)
-    }
-    
-    // ========================================================================
-    // JSON/Data Loading
-    // ========================================================================
-    
-    fun loadJson(path: String): AssetHandle<String> {
-        val key = "json:$path"
-        return getOrLoad(key, path, null) { p -> p.readString() }
-    }
-    
-    fun loadJsonAsync(path: String, callback: (AssetHandle<String>) -> Unit) {
-        val key = "json:$path"
-        loadAsync(key, path, null, callback) { p -> p.readString() }
-    }
-    
-    fun loadBytes(path: String): AssetHandle<ByteArray> {
-        val key = "bytes:$path"
-        return getOrLoad(key, path, null) { p -> p.readBytes() }
-    }
-    
-    fun loadBytesAsync(path: String, callback: (AssetHandle<ByteArray>) -> Unit) {
-        val key = "bytes:$path"
-        loadAsync(key, path, null, callback) { p -> p.readBytes() }
-    }
-    
-    // ========================================================================
-    // Pixmap Loading
-    // ========================================================================
-    
-    fun loadPixmap(path: String): AssetHandle<Pixmap> {
-        val key = "pixmap:$path"
-        return getOrLoad(key, path, null) { p -> Pixmap(p) }
-    }
-    
-    // ========================================================================
-    // Generic Asset Access
-    // ========================================================================
-    
-    @Suppress("UNCHECKED_CAST")
-    fun <T> get(key: String): AssetHandle<T>? {
-        val entry = _cache[key] as? AssetEntry<T>
-        return entry?.handle
-    }
-    
-    @Suppress("UNCHECKED_CAST")
-    fun <T> get(path: String, type: Class<T>): AssetHandle<T>? {
-        val prefix = when (type) {
-            Texture::class.java -> "texture:"
-            TextureAtlas::class.java -> "atlas:"
-            BitmapFont::class.java -> "font:"
-            Music::class.java -> "music:"
-            Sound::class.java -> "sound:"
-            String::class.java -> "json:"
-            ByteArray::class.java -> "bytes:"
-            Pixmap::class.java -> "pixmap:"
-            else -> ""
-        }
-        return get("$prefix$path")
-    }
-    
-    fun has(key: String): Boolean = _cache.containsKey(key)
-    fun has(path: String, type: Class<*>): Boolean = get(path, type) != null
-    
-    // ========================================================================
-    // Reference Counting
-    // ========================================================================
-    
-    fun retain(key: String): Int {
-        val count = _referenceCounts.compute(key) { _, v -> (v ?: 0) + 1 }
-        _cache[key]?.lastAccessed = System.currentTimeMillis()
-        return count
-    }
-    
-    fun release(key: String): Int {
-        val count = _referenceCounts.computeIfPresent(key) { _, v ->
-            val newV = v - 1
-            if (newV <= 0) null else newV
-        } ?: 0
-        
-        if (count == 0) {
-            unload(key)
-        }
-        return count
-    }
-    
-    fun retain(path: String, type: Class<*>) {
-        val prefix = when (type) {
-            Texture::class.java -> "texture:"
-            TextureAtlas::class.java -> "atlas:"
-            BitmapFont::class.java -> "font:"
-            Music::class.java -> "music:"
-            Sound::class.java -> "sound:"
-            String::class.java -> "json:"
-            ByteArray::class.java -> "bytes:"
-            Pixmap::class.java -> "pixmap:"
-            else -> ""
-        }
-        retain("$prefix$path")
-    }
-    
-    fun release(path: String, type: Class<*>) {
-        val prefix = when (type) {
-            Texture::class.java -> "texture:"
-            TextureAtlas::class.java -> "atlas:"
-            BitmapFont::class.java -> "font:"
-            Music::class.java -> "music:"
-            Sound::class.java -> "sound:"
-            String::class.java -> "json:"
-            ByteArray::class.java -> "bytes:"
-            Pixmap::class.java -> "pixmap:"
-            else -> ""
-        }
-        release("$prefix$path")
-    }
-    
-    fun getRefCount(key: String): Int = _referenceCounts[key] ?: 0
-    
-    // ========================================================================
-    // Unloading
-    // ========================================================================
-    
-    fun unload(key: String) {
-        _cache.remove(key)?.asset?.let { asset ->
-            when (asset) {
-                is Texture -> asset.dispose()
-                is TextureAtlas -> asset.dispose()
-                is BitmapFont -> asset.dispose()
-                is Music -> asset.dispose()
-                is Sound -> asset.dispose()
-                is Pixmap -> asset.dispose()
-            }
-        }
-        _referenceCounts.remove(key)
-        _loadingCallbacks.remove(key)
-    }
-    
-    fun unload(path: String, type: Class<*>) {
-        val prefix = when (type) {
-            Texture::class.java -> "texture:"
-            TextureAtlas::class.java -> "atlas:"
-            BitmapFont::class.java -> "font:"
-            Music::class.java -> "music:"
-            Sound::class.java -> "sound:"
-            String::class.java -> "json:"
-            ByteArray::class.java -> "bytes:"
-            Pixmap::class.java -> "pixmap:"
-            else -> ""
-        }
-        unload("$prefix$path")
-    }
-    
-    fun unloadAll() {
-        for (entry in _cache.values) {
-            when (entry.asset) {
-                is Texture -> entry.asset.dispose()
-                is TextureAtlas -> entry.asset.dispose()
-                is BitmapFont -> entry.asset.dispose()
-                is Music -> entry.asset.dispose()
-                is Sound -> entry.asset.dispose()
-                is Pixmap -> entry.asset.dispose()
-            }
-        }
-        _cache.clear()
-        _referenceCounts.clear()
-        _loadingCallbacks.clear()
-        _gdxAssetManager.clear()
-    }
-    
-    fun unloadUnused() {
-        val keysToRemove = _cache.entries.filter { (_, entry) ->
-            _referenceCounts[entry.key] == 0
-        }.map { it.key }.toList()
-        
-        for (key in keysToRemove) {
-            unload(key)
-        }
-    }
-    
-    // ========================================================================
-    // Internal Loading
-    // ========================================================================
-    
-    private fun <T, P> getOrLoad(key: String, path: String, params: P?, loader: (FileHandle) -> T): AssetHandle<T> {
-        // Check cache
-        if (_cache.containsKey(key)) {
-            val entry = _cache[key]!!
-            retain(key)
-            return entry.handle as AssetHandle<T>
-        }
-        
-        // Load synchronously
-        val file = Gdx.files.internal(path)
-        val asset = loader(file)
-        val entry = AssetEntry(key, asset, params)
-        _cache[key] = entry
-        _referenceCounts[key] = 1
-        
-        return entry.handle as AssetHandle<T>
-    }
-    
-    private fun <T, P> loadAsync(
-        key: String, 
-        path: String, 
-        params: P?, 
-        callback: (AssetHandle<T>) -> Unit,
-        loader: (FileHandle) -> T
-    ) {
-        // Check cache first
-        if (_cache.containsKey(key)) {
-            val entry = _cache[key]!!
-            retain(key)
-            callback(entry.handle as AssetHandle<T>)
-            return
-        }
-        
-        // Check if already loading
-        val callbacks = _loadingCallbacks.computeIfAbsent(key) { mutableListOf() }
-        callbacks.add({ entry -> callback(entry.handle as AssetHandle<T>) })
-        
-        if (callbacks.size == 1) {
-            // First request, start loading
-            _loadQueue.send(LoadRequest(key, path, params, loader))
-        }
-    }
-    
-    private fun processLoadQueue() {
-        for (request in _loadQueue) {
-            try {
-                val file = Gdx.files.internal(request.path)
-                val asset = request.loader(file)
-                val entry = AssetEntry(request.key, asset, request.params)
-                _cache[request.key] = entry
-                _referenceCounts[request.key] = 1
-                
-                // Notify callbacks
-                _loadingCallbacks.remove(request.key)?.forEach { it(entry) }
-                
-                _loadEvents.trySend(LoadEvent.Success(request.key, request.path))
-            } catch (e: Exception) {
-                _loadingCallbacks.remove(request.key)?.forEach { it(null) }
-                _loadEvents.trySend(LoadEvent.Failure(request.key, request.path, e.message ?: "Unknown error"))
-            }
-        }
-    }
-    
-    // ========================================================================
-    // Asset Preloading
-    // ========================================================================
-    
-    fun preload(assets: List<PreloadAsset>) {
-        for (asset in assets) {
-            when (asset.type) {
-                AssetType.Texture -> loadTextureAsync(asset.path) { _ }
-                AssetType.TextureAtlas -> loadTextureAtlasAsync(asset.path) { _ }
-                AssetType.Font -> loadFontAsync(asset.path, asset.fontSize!!) { _ }
-                AssetType.Music -> loadMusicAsync(asset.path) { _ }
-                AssetType.Sound -> loadSoundAsync(asset.path) { _ }
-                AssetType.Json -> loadJsonAsync(asset.path) { _ }
-                AssetType.Bytes -> loadBytesAsync(asset.path) { _ }
-            }
-        }
-    }
-    
-    fun preloadScene(sceneName: String) {
-        // Load scene manifest and preload assets
-        val manifest = loadJson("scenes/$sceneName/manifest.json")
-        if (manifest != null) {
-            val json = Json()
-            val assets = json.fromJson(Array<PreloadAsset>::class.java, manifest.asset!!)
-            preload(assets.toList())
-        }
-    }
-    
-    // ========================================================================
-    // Utility
-    // ========================================================================
-    
-    fun getLoadedAssets(): List<String> = _cache.keys.toList()
-    fun getLoadingAssets(): List<String> = _gdxAssetManager.getAssetNames().toList()
-    fun getQueuedAssets(): Int = _gdxAssetManager.getQueuedAssets()
-    
-    fun dispose() {
-        unloadAll()
-        _loadQueue.close()
-        _loadEvents.close()
-        _gdxAssetManager.dispose()
-        coroutineContext[Job]?.cancel()
-    }
+interface AssetHandle<T> {
+    val key: String
+    val isLoaded: Boolean
+    val isDisposed: Boolean
+    fun get(): T?
+    fun getOrThrow(): T
+    fun dispose()
 }
 
 /**
- * Asset handle with metadata.
- */
-class AssetHandle<T>(
-    val key: String,
-    val asset: T,
-    val params: Any?,
-    val loadTime: Long = System.currentTimeMillis()
-) {
-    var lastAccessed = System.currentTimeMillis()
-    
-    fun get(): T = asset
-    fun use(): T { lastAccessed = System.currentTimeMillis(); return asset }
-}
-
-/**
- * Internal asset entry.
- */
-class AssetEntry<T>(
-    val key: String,
-    val asset: T,
-    val params: Any?
-) {
-    val handle = AssetHandle(key, asset, params)
-    var lastAccessed = System.currentTimeMillis()
-}
-
-/**
- * Load request for async queue.
- */
-data class LoadRequest<P>(
-    val key: String,
-    val path: String,
-    val params: P?,
-    val loader: (com.badlogic.gdx.files.FileHandle) -> Any
-)
-
-/**
- * Load events.
+ * Asset loading states reported through [AssetManager.loadEvents].
  */
 sealed class LoadEvent {
-    data class Success(val key: String, val path: String) : LoadEvent()
-    data class Failure(val key: String, val path: String, val error: String) : LoadEvent()
-    data class Progress(val key: String, val progress: Float) : LoadEvent()
+    data class Started(val key: String) : LoadEvent()
+    data class Completed(val key: String, val success: Boolean) : LoadEvent()
 }
 
 /**
- * Preload asset descriptor.
+ * Asset management with caching, async loading and reference counting.
+ *
+ * Assets are cached by key, e.g. `texture:player.png`, so repeated loads are
+ * free. Use [retain]/[release] when several systems share an asset.
  */
-data class PreloadAsset(
-    val type: AssetType,
-    val path: String,
-    val fontSize: Int? = null
-)
+class AssetManager : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.IO) {
 
-enum class AssetType {
-    Texture, TextureAtlas, Font, Music, Sound, Json, Bytes
-}
+    private val _cache = ConcurrentHashMap<String, Entry<*>>()
+    private val _referenceCounts = ConcurrentHashMap<String, Int>()
+    private val _disposables = mutableListOf<com.badlogic.gdx.utils.Disposable>()
 
-/**
- * Texture loader parameters.
- */
-class TextureLoader {
-    data class TextureParams(
-        val minFilter: Texture.TextureFilter = Texture.TextureFilter.Linear,
-        val magFilter: Texture.TextureFilter = Texture.TextureFilter.Linear,
-        val wrapU: Texture.TextureWrap = Texture.TextureWrap.ClampToEdge,
-        val wrapV: Texture.TextureWrap = Texture.TextureWrap.ClampToEdge,
-        val genMipMaps: Boolean = false,
-        val format: Pixmap.Format = Pixmap.Format.RGBA8888
-    )
-}
+    private val _loadEventChannel = Channel<LoadEvent>(128)
+    val loadEvents: ReceiveChannel<LoadEvent> = _loadEventChannel
 
-/**
- * Font loader parameters.
- */
-class FontLoader {
-    data class FontParams(
-        val color: com.badlogic.gdx.graphics.Color = com.badlogic.gdx.graphics.Color.WHITE,
-        val borderWidth: Float = 0f,
-        val borderColor: com.badlogic.gdx.graphics.Color = com.badlogic.gdx.graphics.Color.BLACK,
-        val borderStraight: Boolean = true,
-        val shadowOffsetX: Int = 0,
-        val shadowOffsetY: Int = 0,
-        val shadowColor: com.badlogic.gdx.graphics.Color = com.badlogic.gdx.graphics.Color.BLACK,
-        val spaceX: Int = 0,
-        val spaceY: Int = 0,
-        val kerning: Boolean = true,
-        val glyphLayout: Boolean = true
-    ) {
-        fun applyTo(parameter: FreetypeFontLoader.FreeTypeFontLoaderParameter) {
-            parameter.color = color
-            parameter.borderWidth = borderWidth
-            parameter.borderColor = borderColor
-            parameter.borderStraight = borderStraight
-            parameter.shadowOffsetX = shadowOffsetX
-            parameter.shadowOffsetY = shadowOffsetY
-            parameter.shadowColor = shadowColor
-            parameter.spaceX = spaceX
-            parameter.spaceY = spaceY
-            parameter.kerning = kerning
-            parameter.glyphLayout = glyphLayout
+    private var _pendingLoads = 0
+
+    /** 0..1 progress of the outstanding asynchronous loads. */
+    val progress: Float
+        get() = if (_pendingLoads <= 0) 1f else 1f - (_pendingLoads.toFloat() / _startedLoads.coerceAtLeast(1))
+
+    private var _startedLoads = 0
+
+    val isLoading: Boolean get() = _pendingLoads > 0
+
+    val assetCount: Int get() = _cache.size
+
+    fun initialize() {
+        // Nothing to do: assets are created lazily.
+    }
+
+    /** Returns true while assets are still loading. */
+    fun update(deltaTime: Float): Boolean = isLoading
+
+    // ------------------------------------------------------------------
+    // Textures
+    // ------------------------------------------------------------------
+
+    fun loadTexture(path: String): AssetHandle<K2DTexture> =
+        getOrLoad("texture:$path") {
+            K2DTexture(GdxTexture(file(path)))
+        }
+
+    fun loadTextureAsync(path: String, callback: ((AssetHandle<K2DTexture>) -> Unit)? = null): AssetHandle<K2DTexture> {
+        val handle = loadTexture(path)
+        callback?.let { post { it(handle) } }
+        return handle
+    }
+
+    fun loadTextureAtlas(path: String): AssetHandle<K2DTextureAtlas> =
+        getOrLoad("atlas:$path") {
+            K2DTextureAtlas(GdxTextureAtlas(file(path)))
+        }
+
+    fun loadTextureAtlasAsync(path: String, callback: ((AssetHandle<K2DTextureAtlas>) -> Unit)? = null): AssetHandle<K2DTextureAtlas> {
+        val handle = loadTextureAtlas(path)
+        callback?.let { post { it(handle) } }
+        return handle
+    }
+
+    fun loadPixmap(path: String): AssetHandle<Pixmap> =
+        getOrLoad("pixmap:$path") {
+            Pixmap(file(path))
+        }
+
+    // ------------------------------------------------------------------
+    // Fonts
+    // ------------------------------------------------------------------
+
+    fun loadFont(path: String, size: Int = 16): AssetHandle<BitmapFont> =
+        getOrLoad("font:$path:$size") {
+            val generator = FreeTypeFontGenerator(file(path))
+            try {
+                generator.generateFont(
+                    FreeTypeFontGenerator.FreeTypeFontParameter().apply {
+                        this.size = size
+                    }
+                )
+            } finally {
+                generator.dispose()
+            }
+        }
+
+    fun loadFontAsync(path: String, size: Int = 16, callback: ((AssetHandle<BitmapFont>) -> Unit)? = null): AssetHandle<BitmapFont> {
+        val handle = loadFont(path, size)
+        callback?.let { post { it(handle) } }
+        return handle
+    }
+
+    // ------------------------------------------------------------------
+    // Audio
+    // ------------------------------------------------------------------
+
+    fun loadMusic(path: String): AssetHandle<Music> =
+        getOrLoad("music:$path") { Gdx.audio.newMusic(file(path)) }
+
+    fun loadMusicAsync(path: String, callback: ((AssetHandle<Music>) -> Unit)? = null): AssetHandle<Music> {
+        val handle = loadMusic(path)
+        callback?.let { post { it(handle) } }
+        return handle
+    }
+
+    fun loadSound(path: String): AssetHandle<Sound> =
+        getOrLoad("sound:$path") { Gdx.audio.newSound(file(path)) }
+
+    fun loadSoundAsync(path: String, callback: ((AssetHandle<Sound>) -> Unit)? = null): AssetHandle<Sound> {
+        val handle = loadSound(path)
+        callback?.let { post { it(handle) } }
+        return handle
+    }
+
+    fun loadAudioClip(clip: AudioClip): AssetHandle<*> =
+        if (clip.isMusic) loadMusic(clip.path) else loadSound(clip.path)
+
+    // ------------------------------------------------------------------
+    // Data
+    // ------------------------------------------------------------------
+
+    fun loadString(path: String): AssetHandle<String> =
+        getOrLoad("json:$path") { file(path).readString("UTF-8") }
+
+    fun loadBytes(path: String): AssetHandle<ByteArray> =
+        getOrLoad("bytes:$path") { file(path).readBytes() }
+
+    fun loadBytesAsync(path: String, callback: ((AssetHandle<ByteArray>) -> Unit)? = null): AssetHandle<ByteArray> {
+        val handle = loadBytes(path)
+        callback?.let { post { it(handle) } }
+        return handle
+    }
+
+    // ------------------------------------------------------------------
+    // Cache helpers
+    // ------------------------------------------------------------------
+
+    fun <T> get(key: String): AssetHandle<T>? {
+        @Suppress("UNCHECKED_CAST")
+        return _cache[key] as? AssetHandle<T>
+    }
+
+    fun getTexture(path: String): AssetHandle<K2DTexture>? = get("texture:$path")
+
+    fun has(key: String): Boolean = _cache.containsKey(key)
+
+    fun retain(key: String): Int {
+        val count = _referenceCounts.compute(key) { _, value -> (value ?: 0) + 1 } ?: 1
+        return count
+    }
+
+    fun release(key: String): Int {
+        var removed = false
+        val count = _referenceCounts.compute(key) { _, value ->
+            if (value == null) null else (value - 1).takeIf { it > 0 } ?: run { removed = true; null }
+        } ?: 0
+        if (removed) unload(key)
+        return count
+    }
+
+    /** Disposes a single cached asset. */
+    fun unload(key: String) {
+        _cache.remove(key)?.let { entry ->
+            _referenceCounts.remove(key)
+            entry.disposeAsset()
         }
     }
-}
 
-/**
- * Extension for easy asset access.
- */
-fun Engine.assetManager(): AssetManager = this.assetManager
+    fun unloadAll() {
+        for (key in _cache.keys.toList()) unload(key)
+        for (disposable in _disposables.toList()) {
+            runCatching { disposable.dispose() }
+        }
+        _disposables.clear()
+    }
+
+    fun dispose() {
+        unloadAll()
+        _loadEventChannel.close()
+        coroutineContext[Job]?.cancel()
+    }
+
+    // ------------------------------------------------------------------
+    // Loading internals
+    // ------------------------------------------------------------------
+
+    private fun file(path: String): FileHandle {
+        val internal = Gdx.files.internal(path)
+        return if (internal.exists()) internal else Gdx.files.absolute(path)
+    }
+
+    private fun post(block: () -> Unit) {
+        if (Gdx.app == null) block() else Gdx.app.postRunnable(block)
+    }
+
+    private fun <T> getOrLoad(key: String, loader: () -> T): AssetHandle<T> {
+        @Suppress("UNCHECKED_CAST")
+        (_cache[key] as? Entry<T>)?.let { return it }
+        _loadEventChannel.trySend(LoadEvent.Started(key))
+        return try {
+            val entry = Entry(key, loader())
+            @Suppress("UNCHECKED_CAST")
+            (_cache.putIfAbsent(key, entry) as? Entry<T>) ?: entry.also {
+                retain(key)
+                _loadEventChannel.trySend(LoadEvent.Completed(key, true))
+            }
+        } catch (error: Throwable) {
+            _loadEventChannel.trySend(LoadEvent.Completed(key, false))
+            Entry<T>(key, null, error)
+        }
+    }
+
+    /** Loads an asset in the background and invokes [callback] on the main thread. */
+    fun <T> loadAsync(
+        key: String,
+        loader: () -> T,
+        callback: (AssetHandle<T>) -> Unit
+    ) {
+        _startedLoads++
+        _pendingLoads++
+        launch {
+            val handle = getOrLoad(key, loader)
+            Gdx.app?.postRunnable {
+                _pendingLoads = (_pendingLoads - 1).coerceAtLeast(0)
+                callback(handle)
+            }
+        }
+    }
+
+    /** Preloads a batch of textures, useful for loading screens. */
+    fun preloadTextures(vararg paths: String) {
+        for (path in paths) loadTexture(path)
+    }
+
+    private class Entry<T>(
+        override val key: String,
+        private val asset: T?,
+        val error: Throwable? = null
+    ) : AssetHandle<T> {
+
+        override val isLoaded: Boolean get() = asset != null
+
+        override var isDisposed: Boolean = false
+            private set
+
+        override fun get(): T? = asset
+
+        override fun getOrThrow(): T {
+            error?.let { throw IllegalStateException("Failed to load asset '$key'", it) }
+            return asset ?: throw IllegalStateException("Asset '$key' is not loaded")
+        }
+
+        override fun dispose() {
+            if (isDisposed) return
+            isDisposed = true
+            disposeAsset()
+        }
+
+        fun disposeAsset() {
+            (asset as? com.badlogic.gdx.utils.Disposable)?.let { runCatching { it.dispose() } }
+            (asset as? K2DTexture)?.let { runCatching { it.dispose() } }
+            (asset as? K2DTextureAtlas)?.let { runCatching { it.dispose() } }
+        }
+
+        override fun toString(): String = "AssetHandle($key, loaded=$isLoaded)"
+    }
+}

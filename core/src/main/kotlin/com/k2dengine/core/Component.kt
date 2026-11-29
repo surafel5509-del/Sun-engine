@@ -96,6 +96,14 @@ abstract class Component : CoroutineScope by CoroutineScope(SupervisorJob()) {
     internal fun _destroy() {
         onDestroy()
     }
+
+    internal fun _sceneLoad() { onSceneLoad() }
+
+    internal fun _sceneUnload() { onSceneUnload() }
+
+    internal fun _enable() { onEnable() }
+
+    internal fun _disable() { onDisable() }
     
     /** Get a component of type T on the same GameObject */
     inline fun <reified T : Component> getComponent(): T? = gameObject.getComponent<T>()

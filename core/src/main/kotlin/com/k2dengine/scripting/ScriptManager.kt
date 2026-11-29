@@ -35,8 +35,10 @@ class ScriptManager : CoroutineScope by CoroutineScope(SupervisorJob()) {
     private val _behaviours = ConcurrentHashMap<String, Behaviour>()
     private var _initialized = false
 
-    /** Milliseconds since the application started. */
-    val time: Double get() = (Gdx.graphics.graphicsTimeMillis).toDouble()
+    private val _startNanos = System.nanoTime()
+
+    /** Milliseconds since the script manager was created. */
+    val time: Double get() = (System.nanoTime() - _startNanos) / 1_000_000.0
 
     /** Seconds elapsed during the last frame. */
     val deltaTime: Float get() = Gdx.graphics.deltaTime
