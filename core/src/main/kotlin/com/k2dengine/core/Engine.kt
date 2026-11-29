@@ -227,6 +227,15 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
                 "viewport=${cam?.viewportWidth}x${cam?.viewportHeight} " +
                 "screen=${Gdx.graphics.width}x${Gdx.graphics.height}"
         )
+        cam?.let { c ->
+            val corners = listOf(
+                c.worldToScreen(0f, 0f),
+                c.worldToScreen(2280f, 0f),
+                c.worldToScreen(0f, 80f),
+                c.worldToScreen(2280f, 80f)
+            )
+            Gdx.app.log("K2DEngine", "ground corners on screen: ${corners.joinToString { "(${it.x.toInt()},${it.y.toInt()})" }}")
+        }
         val objects = SceneManager.currentScene?.allObjects ?: return
         for (go in objects.take(3)) {
             val renderer = go.getComponent(SpriteRenderer::class.java)
@@ -254,6 +263,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         buffer.rewind()
         var nonBlack = 0
         var lumaSum = 0L
+        var minX = w; var maxX = 0; var minY = h; var maxY = 0
         val colors = HashSet<Int>()
         // Sample every Nth pixel: a full-screen readback is already expensive
         val step = 3
@@ -265,7 +275,13 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
                 val g = buffer.get(o + 1).toInt() and 0xFF
                 val b = buffer.get(o + 2).toInt() and 0xFF
                 sampled++
-                if (r + g + b > 24) nonBlack++
+                if (r + g + b > 24) {
+                    nonBlack++
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
                 lumaSum += (r * 299 + g * 587 + b * 114) / 1000
                 colors.add((r shr 4 shl 8) or (g shr 4 shl 4) or (b shr 4))
             }
@@ -273,7 +289,8 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         Gdx.app.log(
             "K2DEngine",
             "framebuffer sample: nonBlack=${nonBlack * 100 / maxOf(sampled, 1)}% " +
-                "colors=${colors.size} luma=${lumaSum / maxOf(sampled, 1)}"
+                "colors=${colors.size} luma=${lumaSum / maxOf(sampled, 1)} " +
+                "bounds=[$minX,$minY..$maxX,$maxY] of ${w}x$h"
         )
     }
     
