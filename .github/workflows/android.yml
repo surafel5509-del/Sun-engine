@@ -544,7 +544,7 @@ jobs:
           if [ -z "${NONBLACK:-}" ]; then
             echo "::error::No framebuffer sample was logged"
             FAILED=1
-          elif [ "$NONBLACK" -lt 3 ] || [ "${COLORS:-0}" -lt 4 ]; then
+          elif [ "$NONBLACK" -lt 40 ] || [ "${COLORS:-0}" -lt 8 ]; then
             echo "::error::Framebuffer is blank (nonBlack=$NONBLACK% colors=${COLORS:-0})"
             FAILED=1
           fi
@@ -573,6 +573,38 @@ jobs:
           name: emulator-smoke-${{ github.run_number }}
           path: smoke/
           if-no-files-found: warn
+
+      - name: Post smoke test result on the commit
+        if: steps.verify.outcome == 'success' && contains(github.event.head_commit.message, '[smoke]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          {
+            echo "### ✅ Emulator smoke test passed"
+            echo ""
+            echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            echo "| check | value |"
+            echo "| --- | --- |"
+            echo "| package | \`$(cat smoke/package.txt 2>/dev/null || echo n/a)\` |"
+            echo "| process | \`$(cat smoke/pid.txt 2>/dev/null || echo n/a)\` |"
+            echo "| native libs | \`$(wc -l < smoke/apk-libs.txt 2>/dev/null || echo 0)\` |"
+            echo ""
+            echo "**Engine log:**"
+            echo ""
+            echo '```text'
+            grep -E "K2DEngine|::error::|probe:" smoke/engine.txt smoke/run.log 2>/dev/null | tail -25 || true
+            echo '```'
+            echo ""
+            echo "**Screenshot analysis:**"
+            echo ""
+            echo '```text'
+            cat smoke/screenshot.txt 2>/dev/null || echo "(no screenshot)"
+            echo '```'
+          } > smoke-ok.md
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+            -F body=@"smoke-ok.md" > /dev/null || true
 
       - name: Report smoke test failures on the commit
         if: steps.boot.outcome == 'failure' || steps.verify.outcome == 'failure'

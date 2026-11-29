@@ -35,6 +35,11 @@ class ExampleGame : K2DGame() {
     private var _camera: Camera? = null
     private var _font: BitmapFont? = null
     
+    override fun onCreate() {
+        // Deep blue-grey clear colour instead of pure black
+        Engine.instance?.clearColor = Color(0.07f, 0.09f, 0.14f, 1f)
+    }
+    
     override fun createScene(): Scene {
         val scene = Scene("DemoScene")
         
@@ -108,12 +113,12 @@ class ExampleGame : K2DGame() {
         for ((i, pos) in positions.withIndex()) {
             val platform = GameObject("Platform_$i").apply {
                 transform.setPosition(pos)
-                transform.setScale(200f, 30f)
+                transform.setScale(240f, 36f)
                 val renderer = addComponent(SpriteRenderer()).apply {
                     sprite = createColoredSprite(Color.BLUE)
                 }
                 addComponent(BoxCollider()).apply {
-                    size.set(200f, 30f)
+                    size.set(240f, 36f)
                 }
                 addComponent(RigidBody()).apply {
                     bodyType = com.badlogic.gdx.physics.box2d.BodyDef.BodyType.StaticBody
@@ -158,14 +163,14 @@ class ExampleGame : K2DGame() {
         for (i in 0..10) {
             val box = GameObject("Box_$i").apply {
                 transform.setPosition(cx + (Math.random() * 500 - 250).toFloat(), 900f + i * 45f)
-                transform.setScale(40f, 40f)
+                transform.setScale(52f, 52f)
                 
                 val renderer = addComponent(SpriteRenderer()).apply {
-                    sprite = createColoredSprite(Color.hsv((Math.random() * 360).toFloat(), 0.8f, 0.9f))
+                    sprite = createColoredSprite(Color.hsv((Math.random() * 360).toFloat(), 0.8f, 0.95f))
                 }
                 
                 addComponent(BoxCollider()).apply {
-                    size.set(40f, 40f)
+                    size.set(52f, 52f)
                     density = 1f
                     friction = 0.3f
                     restitution = 0.2f
@@ -182,14 +187,14 @@ class ExampleGame : K2DGame() {
         // Create a circle
         val ball = GameObject("Ball").apply {
             transform.setPosition(cx - 380f, 420f)
-            transform.setScale(40f, 40f)
+            transform.setScale(56f, 56f)
             
             val renderer = addComponent(SpriteRenderer()).apply {
                 sprite = createColoredSprite(Color.YELLOW)
             }
             
             addComponent(CircleCollider()).apply {
-                radius = 20f
+                radius = 28f
                 density = 0.5f
                 restitution = 0.8f
             }
