@@ -148,6 +148,13 @@ dependencies {
     implementation(libs.gdx.freetype)
     implementation("com.badlogicgames.gdx:gdx-backend-android:${libs.versions.gdx.get()}")
 
+    // Native libraries: core libGDX engine (taken from the -platform artifacts,
+    // the backend AAR does not reliably ship them)
+    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-armeabi-v7a")
+    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-arm64-v8a")
+    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-x86")
+    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-x86_64")
+
     // Native libraries: Box2D
     implementation("com.badlogicgames.gdx:gdx-box2d-platform:${libs.versions.gdx.get()}:natives-armeabi-v7a")
     implementation("com.badlogicgames.gdx:gdx-box2d-platform:${libs.versions.gdx.get()}:natives-arm64-v8a")

@@ -261,7 +261,9 @@ jobs:
               if [[ -n "$AAPT2" ]]; then
                 "$AAPT2" dump badging "$apk" 2>/dev/null | grep -E "^(package|launchable-activity|sdkVersion|targetSdkVersion|native-code)" || true
               fi
-              unzip -l "$apk" | grep -cE "lib/.*\.so" | sed 's/^/native libs: /'
+              echo "native libs in apk:"
+              unzip -l "$apk" | grep -oE "lib/[a-z0-9_-]+/lib[a-z0-9_]+\.so" | sort -u | head -40 || echo "  (none!)"
+              unzip -l "$apk" | grep -cE "lib/.*\.so" | sed 's/^/native lib count: /'
             done
             echo '```'
           } > comment.md
