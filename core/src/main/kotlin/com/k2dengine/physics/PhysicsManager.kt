@@ -23,6 +23,15 @@ import com.k2dengine.core.GameObject
 import com.k2dengine.math.Vector2
 import java.util.IdentityHashMap
 
+/** Converts engine pixel units into Box2D metres. */
+internal fun Vector2.toMeters(): Vector2 =
+    Vector2(x * PhysicsManager.METERS_PER_PIXEL, y * PhysicsManager.METERS_PER_PIXEL)
+
+/** Converts Box2D metres into engine pixel units. */
+internal fun Vector2.toPixels(): Vector2 =
+    Vector2(x * PhysicsManager.PIXELS_PER_METER, y * PhysicsManager.PIXELS_PER_METER)
+
+
 /**
  * Physics system managing the Box2D world and simulation.
  *
@@ -48,7 +57,7 @@ class PhysicsManager {
     var gravity: Vector2 = Vector2(0f, -980f)
         set(value) {
             field = value
-            _world?.gravity = Vector2(value.x * METERS_PER_PIXEL, value.y * METERS_PER_PIXEL)
+            _world?.gravity = Vector2(value.x * METERS_PER_PIXEL, value.y * METERS_PER_PIXEL).toGdx()
         }
 
     var velocityIterations = 8
@@ -111,14 +120,6 @@ class PhysicsManager {
     // ------------------------------------------------------------------
     // Body creation
     // ------------------------------------------------------------------
-
-    /** Converts engine pixel units into Box2D metres. */
-    internal fun Vector2.toMeters(): Vector2 =
-        Vector2(x * METERS_PER_PIXEL, y * METERS_PER_PIXEL)
-
-    /** Converts Box2D metres into engine pixel units. */
-    internal fun Vector2.toPixels(): Vector2 =
-        Vector2(x * PIXELS_PER_METER, y * PIXELS_PER_METER)
 
     /** Returns (creating if needed) the Box2D body bound to [gameObject]. */
     fun bodyFor(gameObject: GameObject, type: BodyDef.BodyType): Body {
