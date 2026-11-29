@@ -7,10 +7,28 @@ import kotlin.math.*
  * Provides local-to-world matrix computation with dirty flag optimization.
  */
 class Transform(
-    var position: Vector2 = Vector2.ZERO,
-    var rotation: Float = 0f,
-    var scale: Vector2 = Vector2.ONE
+    position: Vector2 = Vector2(0f, 0f),
+    rotation: Float = 0f,
+    scale: Vector2 = Vector2(1f, 1f)
 ) {
+    
+    var position: Vector2 = Vector2(position)
+        set(value) {
+            field.set(value.x, value.y)
+            markLocalDirty()
+        }
+    
+    var rotation: Float = rotation
+        set(value) {
+            field = value
+            markLocalDirty()
+        }
+    
+    var scale: Vector2 = Vector2(scale)
+        set(value) {
+            field.set(value.x, value.y)
+            markLocalDirty()
+        }
     
     private var _localMatrix: Matrix3? = null
     private var _worldMatrix: Matrix3? = null
@@ -54,11 +72,11 @@ class Transform(
     val worldScale: Vector2 get() = worldMatrix.scale
     
     // Local properties (direct access)
-    var localPosition: Vector2 = Vector2.ZERO
+    var localPosition: Vector2 = Vector2(0f, 0f)
         set(value) { position = value; markLocalDirty() }
     var localRotation: Float = 0f
         set(value) { rotation = value; markLocalDirty() }
-    var localScale: Vector2 = Vector2.ONE
+    var localScale: Vector2 = Vector2(1f, 1f)
         set(value) { scale = value; markLocalDirty() }
     
     // Direction vectors

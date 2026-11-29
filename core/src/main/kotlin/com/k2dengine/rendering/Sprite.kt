@@ -22,9 +22,9 @@ class Sprite(
     internal var _texture: Texture? = texture
     internal var _region: TextureRegion? = region
     
-    var position: Vector2 = Vector2.ZERO
+    var position: Vector2 = Vector2(0f, 0f)
     var rotation: Float = 0f
-    var scale: Vector2 = Vector2.ONE
+    var scale: Vector2 = Vector2(1f, 1f)
     var origin: Vector2 = Vector2(0.5f, 0.5f) // Normalized (0-1)
     var color: Color = Color.WHITE
     var flipX: Boolean = false

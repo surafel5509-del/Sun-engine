@@ -17,22 +17,25 @@ data class Color(
 ) {
     
     companion object {
-        val WHITE = Color(1f, 1f, 1f, 1f)
-        val BLACK = Color(0f, 0f, 0f, 1f)
-        val TRANSPARENT = Color(0f, 0f, 0f, 0f)
-        val RED = Color(1f, 0f, 0f, 1f)
-        val GREEN = Color(0f, 1f, 0f, 1f)
-        val BLUE = Color(0f, 0f, 1f, 1f)
-        val YELLOW = Color(1f, 1f, 0f, 1f)
-        val CYAN = Color(0f, 1f, 1f, 1f)
-        val MAGENTA = Color(1f, 0f, 1f, 1f)
-        val GRAY = Color(0.5f, 0.5f, 0.5f, 1f)
-        val LIGHT_GRAY = Color(0.75f, 0.75f, 0.75f, 1f)
-        val DARK_GRAY = Color(0.25f, 0.25f, 0.25f, 1f)
-        val ORANGE = Color(1f, 0.65f, 0f, 1f)
-        val PINK = Color(1f, 0.75f, 0.8f, 1f)
-        val PURPLE = Color(0.5f, 0f, 0.5f, 1f)
-        val BROWN = Color(0.6f, 0.4f, 0.2f, 1f)
+        // Factory getters: Color is mutable (data class with var channels), so a
+        // shared instance would be corrupted by any `color.r = ...`.
+        val WHITE: Color get() = Color(1f, 1f, 1f, 1f)
+        val BLACK: Color get() = Color(0f, 0f, 0f, 1f)
+        val TRANSPARENT: Color get() = Color(0f, 0f, 0f, 0f)
+        val RED: Color get() = Color(1f, 0f, 0f, 1f)
+        val GREEN: Color get() = Color(0f, 1f, 0f, 1f)
+        val BLUE: Color get() = Color(0f, 0f, 1f, 1f)
+        val YELLOW: Color get() = Color(1f, 1f, 0f, 1f)
+        val CYAN: Color get() = Color(0f, 1f, 1f, 1f)
+        val MAGENTA: Color get() = Color(1f, 0f, 1f, 1f)
+        val GRAY: Color get() = Color(0.5f, 0.5f, 0.5f, 1f)
+        val LIGHT_GRAY: Color get() = Color(0.75f, 0.75f, 0.75f, 1f)
+        val DARK_GRAY: Color get() = Color(0.25f, 0.25f, 0.25f, 1f)
+        val ORANGE: Color get() = Color(1f, 0.65f, 0f, 1f)
+        val PINK: Color get() = Color(1f, 0.75f, 0.8f, 1f)
+        val PURPLE: Color get() = Color(0.5f, 0f, 0.5f, 1f)
+        val BROWN: Color get() = Color(0.6f, 0.4f, 0.2f, 1f)
+    }
         
         fun fromHex(hex: String): Color {
             var cleanHex = hex.replace("#", "")

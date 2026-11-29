@@ -39,8 +39,8 @@ class RenderBatch(
     
     // State
     var color: Color = Color.WHITE
-    var transformMatrix: Matrix3 = Matrix3.IDENTITY
-    var projectionMatrix: Matrix3 = Matrix3.IDENTITY
+    var transformMatrix: Matrix3 = Matrix3()
+    var projectionMatrix: Matrix3 = Matrix3()
     
     val batch: SpriteBatch get() = _batch
     val drawCalls: Int get() = _drawCalls

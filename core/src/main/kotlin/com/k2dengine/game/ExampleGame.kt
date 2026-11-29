@@ -363,7 +363,7 @@ class SinWaveBehaviour : Behaviour() {
     var frequency = 1f
     var axis: Axis = Axis.X
     
-    private var _startPos = Vector2.ZERO
+    private var _startPos = Vector2(0f, 0f)
     private var _time = 0f
     
     enum class Axis { X, Y }
@@ -390,7 +390,7 @@ class CameraFollowBehaviour : Behaviour() {
     
     var target: GameObject? = null
     var lerpSpeed = 5f
-    var offset = Vector2.ZERO
+    var offset = Vector2(0f, 0f)
     
     override fun onLateUpdate(deltaTime: Float) {
         target?.let { t ->

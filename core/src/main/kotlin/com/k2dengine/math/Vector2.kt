@@ -18,14 +18,17 @@ data class Vector2(
 ) {
     
     companion object {
-        val ZERO = Vector2(0f, 0f)
-        val ONE = Vector2(1f, 1f)
-        val UP = Vector2(0f, 1f)
-        val DOWN = Vector2(0f, -1f)
-        val LEFT = Vector2(-1f, 0f)
-        val RIGHT = Vector2(1f, 0f)
-        val X = Vector2(1f, 0f)
-        val Y = Vector2(0f, 1f)
+        // These are factory getters, not shared instances: Vector2 is mutable,
+        // so handing out a single global instance means one object's
+        // `position.x = ...` silently rewrites every other object's position.
+        val ZERO: Vector2 get() = Vector2(0f, 0f)
+        val ONE: Vector2 get() = Vector2(1f, 1f)
+        val UP: Vector2 get() = Vector2(0f, 1f)
+        val DOWN: Vector2 get() = Vector2(0f, -1f)
+        val LEFT: Vector2 get() = Vector2(-1f, 0f)
+        val RIGHT: Vector2 get() = Vector2(1f, 0f)
+        val X: Vector2 get() = Vector2(1f, 0f)
+        val Y: Vector2 get() = Vector2(0f, 1f)
     }
     
     // Constructors

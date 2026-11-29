@@ -41,7 +41,7 @@ class UIManager {
     private var _currentWidget: UIWidget? = null
     
     // Input
-    private var _lastMousePos = Vector2.ZERO
+    private var _lastMousePos = Vector2(0f, 0f)
     private var _hoveredWidget: UIWidget? = null
     private var _focusedWidget: UIWidget? = null
     
@@ -357,7 +357,7 @@ class UILayoutScope(
     val padding: Float = 0f
 ) {
     private var _currentPos = Vector2(rect.x + padding, rect.y + rect.height - padding)
-    private var _maxSize = Vector2.ZERO
+    private var _maxSize = Vector2(0f, 0f)
     
     val contentRect: com.k2dengine.math.Rect
         get() = com.k2dengine.math.Rect(
@@ -705,7 +705,7 @@ class UIScrollView(
     val style: ScrollViewStyle
 ) : UIWidget(rect) {
     
-    var scrollPosition = Vector2.ZERO
+    var scrollPosition = Vector2(0f, 0f)
     val contentRect: com.k2dengine.math.Rect
         get() = com.k2dengine.math.Rect(0f, 0f, bounds.width, bounds.height * 2) // Virtual content size
     

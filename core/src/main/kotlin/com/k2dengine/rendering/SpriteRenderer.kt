@@ -45,7 +45,7 @@ class SpriteRenderer : Component() {
         }
     
     var drawMode: DrawMode = DrawMode.Normal
-    var size: Vector2 = Vector2.ONE
+    var size: Vector2 = Vector2(1f, 1f)
         set(value) {
             field = value
             if (drawMode == DrawMode.Tiled || drawMode == DrawMode.Sliced) {

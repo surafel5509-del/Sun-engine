@@ -161,8 +161,8 @@ class Camera(
  * Simple ray for 2D (origin + direction).
  */
 data class Ray(
-    var origin: Vector2 = Vector2.ZERO,
-    var direction: Vector2 = Vector2.UP
+    var origin: Vector2 = Vector2(0f, 0f),
+    var direction: Vector2 = Vector2(0f, 1f)
 ) {
     fun getPoint(t: Float): Vector2 = origin + direction * t
 }

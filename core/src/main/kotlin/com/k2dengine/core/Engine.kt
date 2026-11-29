@@ -234,6 +234,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
             Gdx.app.log(
                 "K2DEngine",
                 "object ${go.name}: pos=${go.transform.position} scale=${go.transform.scale} " +
+                    "world=${go.transform.worldPosition} worldScale=${go.transform.worldScale} " +
                     "sprite=${sprite != null} color=${renderer?.color}"
             )
         }
