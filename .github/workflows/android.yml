@@ -32,6 +32,10 @@ on:
         description: 'Publish a GitHub Release with the APKs'
         type: boolean
         default: false
+      report_details:
+        description: 'Post APK details (badging, ABIs, size) as a commit comment'
+        type: boolean
+        default: false
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -202,6 +206,57 @@ jobs:
 
       - name: List artifacts
         run: ls -lh dist
+
+      - name: Inspect APK
+        run: |
+          set -euo pipefail
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)"
+          {
+            echo ""
+            echo "### Build outputs"
+            echo ""
+            echo '```'
+            ls -lh dist
+            echo '```'
+            for apk in dist/*.apk; do
+              echo ""
+              echo "**$(basename "$apk")**"
+              echo ""
+              echo '```'
+              if [[ -n "$AAPT2" ]]; then
+                "$AAPT2" dump badging "$apk" 2>/dev/null \
+                  | grep -E "^(package|launchable-activity|sdkVersion|targetSdkVersion|native-code|application-label:)" || true
+              fi
+              unzip -l "$apk" | grep -E "lib/.*\.so" | awk '{print $4}' | cut -d/ -f2 | sort -u | sed 's/^/abi: /' || true
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post APK details on the commit
+        if: ${{ inputs.report_details == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)"
+          {
+            echo "### ✅ APK built"
+            echo ""
+            echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            echo '```'
+            ls -l dist
+            for apk in dist/*.apk; do
+              echo ""
+              echo "$apk"
+              if [[ -n "$AAPT2" ]]; then
+                "$AAPT2" dump badging "$apk" 2>/dev/null | grep -E "^(package|launchable-activity|sdkVersion|targetSdkVersion|native-code)" || true
+              fi
+              unzip -l "$apk" | grep -cE "lib/.*\.so" | sed 's/^/native libs: /'
+            done
+            echo '```'
+          } > comment.md
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" -F body=@"comment.md" > /dev/null
 
       - name: Upload APKs (artifact)
         uses: actions/upload-artifact@v4
