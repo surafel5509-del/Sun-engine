@@ -72,6 +72,15 @@ the libGDX, Box2D and FreeType native libraries bundled. libGDX ships those as
 so `android/build.gradle.kts` extracts them into `build/generated/jniLibs` and
 registers that folder as a `jniLibs` source (`syncJniLibs` task).
 
+## Status
+
+The engine and the bundled demo game are verified end-to-end on a real Android
+device image in CI (`Emulator smoke test` job): the app launches, the engine
+starts, the render loop produces frames, the framebuffer contains the rendered
+scene and Box2D simulates the scene (13 dynamic bodies, the player lands on the
+ground). Every release on the GitHub Releases page is built from a commit that
+passed that test.
+
 ## CI: building the APK on GitHub Actions
 
 `.github/workflows/android.yml` builds the APK on every push, on pull requests

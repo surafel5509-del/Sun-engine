@@ -309,8 +309,13 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: build
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true }}
+    # Never publish a release built from a commit that fails the emulator test
+    needs: [build, smoke]
+    if: |
+      always()
+      && needs.build.result == 'success'
+      && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped')
+      && (startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true)
     runs-on: ubuntu-latest
     steps:
       - name: Download APK artifacts
