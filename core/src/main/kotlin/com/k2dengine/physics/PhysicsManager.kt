@@ -152,6 +152,14 @@ class PhysicsManager {
             this.angle = angle
         })
 
+    /**
+     * Creates a box fixture.
+     *
+     * The engine treats `transform.position` as the bottom-left corner of an
+     * object, while a Box2D body's position is the origin of its shapes, so the
+     * box is offset by half of its size. That way physics and rendering agree on
+     * where an object is.
+     */
     fun createBoxFixture(
         body: Body,
         width: Float,
@@ -160,11 +168,10 @@ class PhysicsManager {
         friction: Float = 0.3f,
         restitution: Float = 0f
     ): Fixture {
+        val halfW = width * 0.5f * METERS_PER_PIXEL
+        val halfH = height * 0.5f * METERS_PER_PIXEL
         val shape = PolygonShape().apply {
-            setAsBox(
-                width * 0.5f * METERS_PER_PIXEL,
-                height * 0.5f * METERS_PER_PIXEL
-            )
+            setAsBox(halfW, halfH, GdxVector2(halfW, halfH), 0f)
         }
         return createFixture(body, shape, density, friction, restitution)
     }
@@ -176,7 +183,12 @@ class PhysicsManager {
         friction: Float = 0.3f,
         restitution: Float = 0f
     ): Fixture {
-        val shape = CircleShape().apply { this.radius = radius * METERS_PER_PIXEL }
+        val r = radius * METERS_PER_PIXEL
+        val shape = CircleShape().apply {
+            this.radius = r
+            // keep the engine's bottom-left origin convention
+            this.position = GdxVector2(r, r)
+        }
         return createFixture(body, shape, density, friction, restitution)
     }
 
