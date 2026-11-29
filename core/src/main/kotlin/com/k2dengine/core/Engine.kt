@@ -7,6 +7,7 @@ import com.k2dengine.assets.AssetManager
 import com.k2dengine.audio.AudioManager
 import com.k2dengine.input.InputManager
 import com.k2dengine.rendering.RenderManager
+import com.badlogic.gdx.physics.box2d.BodyDef
 import com.k2dengine.rendering.SpriteRenderer
 import com.k2dengine.scene.Scene
 import com.k2dengine.scene.SceneManager
@@ -199,6 +200,9 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
                 .onFailure { Gdx.app.log("K2DEngine", "framebuffer probe failed: $it") }
             if (_totalFrames == 30L) runCatching { logLayoutDiagnostics() }
         }
+        if (Debug.enabled && _totalFrames == 150L) {
+            runCatching { logPhysicsDiagnostics() }
+        }
         
         // Periodic health log (visible in logcat for CI smoke tests)
         if (Debug.enabled) {
@@ -216,6 +220,27 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         
         // Clear one-frame input edges once every system has seen them
         inputManager.endFrame()
+    }
+    
+    /** Logs physics state so the smoke test can prove the simulation runs. */
+    private fun logPhysicsDiagnostics() {
+        val physics = physicsManager ?: return
+        val scene = SceneManager.currentScene ?: return
+        var bodies = 0
+        var dynamicBodies = 0
+        for (go in scene.allObjects) {
+            val body = physics.bodyOf(go) ?: continue
+            bodies++
+            if (body.type == BodyDef.BodyType.DynamicBody) dynamicBodies++
+        }
+        val player = scene.findByTag("Player")
+        val body = player?.let { physics.bodyOf(it) }
+        Gdx.app.log(
+            "K2DEngine",
+            "physics: bodies=$bodies dynamic=$dynamicBodies " +
+                "playerPos=${player?.transform?.position} " +
+                "playerVel=${body?.linearVelocity?.let { "(${it.x},${it.y})" } ?: "n/a"}"
+        )
     }
     
     /** Logs what the renderer believes it is drawing (camera + first objects). */

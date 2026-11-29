@@ -67,7 +67,10 @@ is required:
 ```
 
 The APK is produced for all four ABIs (armeabi-v7a, arm64-v8a, x86, x86_64) with
-the Box2D and FreeType native libraries bundled.
+the libGDX, Box2D and FreeType native libraries bundled. libGDX ships those as
+`natives-<abi>` JARs, which the Android Gradle Plugin does not package by itself,
+so `android/build.gradle.kts` extracts them into `build/generated/jniLibs` and
+registers that folder as a `jniLibs` source (`syncJniLibs` task).
 
 ## CI: building the APK on GitHub Actions
 
@@ -78,7 +81,24 @@ and on tags, and uploads the results as workflow artifacts.
 | --- | --- |
 | push to any branch / pull request | debug APK, release APK and release AAB uploaded as the `k2d-engine-apk-<version>` artifact |
 | tag `v*` | same artifacts **plus** a GitHub Release with the APKs attached |
+| push with `[smoke]` in the message, PR, tag or manual run | **Emulator smoke test**: boots an Android 30 x86_64 emulator, installs the debug APK, launches the game and verifies it actually renders |
 | manual run (Actions → Android APK → Run workflow) | choose `debug`, `release` or `both`; optionally publish a GitHub Release |
+
+### Emulator smoke test
+
+The `Emulator smoke test` job is the safety net against runtime regressions. It
+installs the freshly built APK on a headless emulator and fails the build unless
+all of the following hold:
+
+- the APK contains the native libraries (`lib/<abi>/libgdx.so`, …)
+- the launcher activity starts and the app stays in the foreground
+- `logcat` shows `K2DEngine: Engine created` and no `FATAL EXCEPTION`
+- the render loop advances (`K2DEngine: frame=… fps=…` lines)
+- the engine's own framebuffer readback reports real content
+  (`K2DEngine: framebuffer sample: nonBlack=…% colors=…`)
+
+Every run uploads a screenshot, the full logcat and the emulator logs as the
+`emulator-smoke-<run>` artifact, and failures are posted back as commit comments.
 
 Downloading a build:
 
