@@ -35,7 +35,6 @@ data class Color(
         val PINK: Color get() = Color(1f, 0.75f, 0.8f, 1f)
         val PURPLE: Color get() = Color(0.5f, 0f, 0.5f, 1f)
         val BROWN: Color get() = Color(0.6f, 0.4f, 0.2f, 1f)
-    }
         
         fun fromHex(hex: String): Color {
             var cleanHex = hex.replace("#", "")
