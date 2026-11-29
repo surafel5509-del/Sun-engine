@@ -48,6 +48,10 @@ class PhysicsManager {
     var gravity: Vector2 = Vector2(0f, -980f)
         set(value) {
             field = value
+            _world?.gravity = Vector2(value.x * METERS_PER_PIXEL, value.y * METERS_PER_PIXEL)
+        }
+        set(value) {
+            field = value
             _world?.gravity = value.toGdx()
         }
 
@@ -70,7 +74,10 @@ class PhysicsManager {
 
     fun initialize() {
         if (_world != null) return
-        _world = World(gravity.toGdx(), true).also { world ->
+        _world = World(
+            Vector2(gravity.x * METERS_PER_PIXEL, gravity.y * METERS_PER_PIXEL).toGdx(),
+            true
+        ).also { world ->
             world.setContactListener(object : ContactListener {
                 override fun beginContact(contact: Contact) {
                     onBeginContact(contact)
@@ -109,17 +116,22 @@ class PhysicsManager {
     // Body creation
     // ------------------------------------------------------------------
 
+    /** Converts engine pixel units into Box2D metres. */
+    internal fun Vector2.toMeters(): Vector2 =
+        Vector2(x * METERS_PER_PIXEL, y * METERS_PER_PIXEL)
+
+    /** Converts Box2D metres into engine pixel units. */
+    internal fun Vector2.toPixels(): Vector2 =
+        Vector2(x * PIXELS_PER_METER, y * PIXELS_PER_METER)
+
     /** Returns (creating if needed) the Box2D body bound to [gameObject]. */
     fun bodyFor(gameObject: GameObject, type: BodyDef.BodyType): Body {
-        _bodies[gameObject]?.let { existing ->
-            existing.type = type
-            return existing
-        }
+        _bodies[gameObject]?.let { existing -> return existing }
         val def = BodyDef().apply {
             this.type = type
             position.set(
-                gameObject.transform.worldPosition.x,
-                gameObject.transform.worldPosition.y
+                gameObject.transform.worldPosition.x * METERS_PER_PIXEL,
+                gameObject.transform.worldPosition.y * METERS_PER_PIXEL
             )
             angle = gameObject.transform.worldRotation
             fixedRotation = false
@@ -304,7 +316,9 @@ abstract class Collider : Component() {
     }
 
     internal fun attach(physics: PhysicsManager) {
-        val body = physics.bodyFor(gameObject, getBodyType())
+        // Reuse the body created by RigidBody (which owns the body type); only
+        // create one with the collider default when no rigid body exists.
+        val body = physics.bodyOf(gameObject) ?: physics.bodyFor(gameObject, getBodyType())
         _body = body
         _fixtures.clear()
         createFixtures(physics, body)
@@ -390,15 +404,48 @@ class EdgeCollider : Collider() {
  */
 class RigidBody : Component() {
 
+    /**
+     * Body type. Components are usually configured after `addComponent`, i.e.
+     * after the body already exists, so the setters below push changes to the
+     * live Box2D body instead of only storing them.
+     */
     var bodyType: BodyDef.BodyType = BodyDef.BodyType.DynamicBody
+        set(value) {
+            field = value
+            _body?.let { body ->
+                if (body.type != value) {
+                    body.type = value
+                    body.resetMassData()
+                    rebuildFixtures()
+                }
+            }
+        }
     var mass: Float = 1f
+        set(value) { field = value }
     var linearDamping: Float = 0f
+        set(value) { field = value; _body?.linearDamping = value }
     var angularDamping: Float = 0f
+        set(value) { field = value; _body?.angularDamping = value }
     var gravityScale: Float = 1f
+        set(value) { field = value; _body?.gravityScale = value }
     var fixedRotation: Boolean = false
+        set(value) { field = value; _body?.isFixedRotation = value }
     var bullet: Boolean = false
+        set(value) { field = value; _body?.isBullet = value }
     var sleepAllowed: Boolean = true
+        set(value) { field = value; _body?.isSleepingAllowed = value }
     var awake: Boolean = true
+        set(value) { field = value; _body?.setAwake(value) }
+
+    private fun rebuildFixtures() {
+        val physics = PhysicsManager.current ?: return
+        val body = _body ?: return
+        for (fixture in _fixtures) body.destroyFixture(fixture)
+        _fixtures.clear()
+        for (collider in gameObject.componentList.filterIsInstance<Collider>()) {
+            if (collider.fixtures.isEmpty()) collider.attach(physics)
+        }
+    }
 
     internal var _body: Body? = null
 
@@ -431,9 +478,6 @@ class RigidBody : Component() {
         body.gravityScale = gravityScale
         body.setAwake(awake)
         body.isSleepingAllowed = sleepAllowed
-        if (mass > 0f) {
-            body.massData = com.badlogic.gdx.physics.box2d.MassData().apply { this.mass = this@RigidBody.mass }
-        }
         // Colliders already attached to the game object need their fixtures built.
         for (collider in gameObject.componentList.filterIsInstance<Collider>()) {
             if (collider.fixtures.isEmpty()) collider.attach(physics)
@@ -451,8 +495,13 @@ class RigidBody : Component() {
 
     override fun onUpdate(deltaTime: Float) {
         val body = _body ?: return
-        // write transform updates to the body
-        body.setTransform(transform.worldPosition.toGdx(), transform.worldRotation)
+        if (body.type == BodyDef.BodyType.DynamicBody) return // the simulation owns it
+        val p = transform.worldPosition
+        body.setTransform(
+            p.x * PhysicsManager.METERS_PER_PIXEL,
+            p.y * PhysicsManager.METERS_PER_PIXEL,
+            transform.worldRotation
+        )
     }
 
     override fun onLateUpdate(deltaTime: Float) {
@@ -462,15 +511,21 @@ class RigidBody : Component() {
     fun syncFromBody() {
         val body = _body ?: return
         if (body.type == BodyDef.BodyType.DynamicBody) {
-            transform.setPosition(body.position.x, body.position.y)
+            // Box2D works in metres, the engine in pixels
+            transform.setPosition(
+                body.position.x * PhysicsManager.PIXELS_PER_METER,
+                body.position.y * PhysicsManager.PIXELS_PER_METER
+            )
             transform.setRotation(body.angle)
         }
     }
 
     var velocity: Vector2
-        get() = _body?.linearVelocity?.let { Vector2(it.x, it.y) } ?: Vector2()
+        get() = _body?.linearVelocity
+            ?.let { Vector2(it.x * PhysicsManager.PIXELS_PER_METER, it.y * PhysicsManager.PIXELS_PER_METER) }
+            ?: Vector2()
         set(value) {
-            _body?.linearVelocity = value.toGdx()
+            _body?.linearVelocity = value.toMeters().toGdx()
         }
 
     var angularVelocity: Float
@@ -481,7 +536,11 @@ class RigidBody : Component() {
 
     fun addForce(force: Vector2, worldPoint: Vector2? = null, wake: Boolean = true) {
         val body = _body ?: return
-        body.applyForce(force.toGdx(), worldPoint?.toGdx() ?: body.worldCenter, wake)
+        body.applyForce(
+            force.toMeters().toGdx(),
+            worldPoint?.toMeters()?.toGdx() ?: body.worldCenter,
+            wake
+        )
     }
 
     fun addForceAtPosition(force: Vector2, position: Vector2, wake: Boolean = true) =
@@ -493,7 +552,11 @@ class RigidBody : Component() {
 
     fun addLinearImpulse(impulse: Vector2, worldPoint: Vector2? = null, wake: Boolean = true) {
         val body = _body ?: return
-        body.applyLinearImpulse(impulse.toGdx(), worldPoint?.toGdx() ?: body.worldCenter, wake)
+        body.applyLinearImpulse(
+            impulse.toMeters().toGdx(),
+            worldPoint?.toMeters()?.toGdx() ?: body.worldCenter,
+            wake
+        )
     }
 
     fun addAngularImpulse(impulse: Float, wake: Boolean = true) {
@@ -501,8 +564,9 @@ class RigidBody : Component() {
     }
 
     fun getVelocityAtPoint(worldPoint: Vector2): Vector2 =
-        _body?.getLinearVelocityFromWorldPoint(worldPoint.toGdx())
-            ?.let { Vector2(it.x, it.y) } ?: Vector2()
+        _body?.getLinearVelocityFromWorldPoint(worldPoint.toMeters().toGdx())
+            ?.let { Vector2(it.x * PhysicsManager.PIXELS_PER_METER, it.y * PhysicsManager.PIXELS_PER_METER) }
+            ?: Vector2()
 
     fun sleep() { _body?.setAwake(false) }
 
@@ -517,7 +581,9 @@ class RigidBody : Component() {
     val inertia: Float get() = _body?.inertia ?: 0f
 
     val massCenter: Vector2 get() =
-        _body?.worldCenter?.let { Vector2(it.x, it.y) } ?: transform.worldPosition
+        _body?.worldCenter?.let {
+            Vector2(it.x * PhysicsManager.PIXELS_PER_METER, it.y * PhysicsManager.PIXELS_PER_METER)
+        } ?: transform.worldPosition
 }
 
 /**

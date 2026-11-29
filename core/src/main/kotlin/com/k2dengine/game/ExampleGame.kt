@@ -18,6 +18,8 @@ import com.k2dengine.rendering.Sprite
 import com.k2dengine.rendering.SpriteRenderer
 import com.k2dengine.rendering.Texture as K2DTexture
 import com.k2dengine.scene.Scene
+import com.k2dengine.input.Keys
+import com.k2dengine.physics.Collider
 import com.k2dengine.scripting.Behaviour
 import com.k2dengine.ui.UIManager
 import com.k2dengine.core.Engine
@@ -240,48 +242,47 @@ class ExampleGame : K2DGame() {
  */
 class PlayerMovement : Behaviour() {
     
-    private val _moveSpeed = 300f
-    private val _jumpForce = 500f
+    private val _moveSpeed = 420f
+    private val _jumpSpeed = 950f
     private var _grounded = false
     private var _jumpRequested = false
     
     override fun onFixedUpdate(fixedDeltaTime: Float) {
         val input = Engine.instance?.inputManager ?: return
-        val rigidBody = getComponent<com.k2dengine.physics.RigidBody>() ?: return
+        val rigidBody = getComponent<RigidBody>() ?: return
         
-        // Horizontal movement
+        // Horizontal movement (velocity based, so it feels responsive)
         var moveX = 0f
-        if (input.isKeyPressed(com.k2dengine.input.Keys.A) || input.isKeyPressed(com.k2dengine.input.Keys.LEFT)) moveX -= 1f
-        if (input.isKeyPressed(com.k2dengine.input.Keys.D) || input.isKeyPressed(com.k2dengine.input.Keys.RIGHT)) moveX += 1f
+        if (input.isKeyPressed(Keys.A) || input.isKeyPressed(Keys.LEFT)) moveX -= 1f
+        if (input.isKeyPressed(Keys.D) || input.isKeyPressed(Keys.RIGHT)) moveX += 1f
         
-        if (moveX != 0f) {
-            rigidBody.addForce(Vector2(moveX * _moveSpeed, 0f))
-        }
+        val velocity = rigidBody.velocity
+        velocity.x = moveX * _moveSpeed
         
         // Jump
         if (_jumpRequested && _grounded) {
-            rigidBody.addForce(Vector2(0f, _jumpForce))
-            _jumpRequested = false
+            velocity.y = _jumpSpeed
             _grounded = false
+            _jumpRequested = false
         }
+        rigidBody.velocity = velocity
     }
     
     override fun onUpdate(deltaTime: Float) {
         val input = Engine.instance?.inputManager ?: return
         
-        if (input.isKeyJustPressed(com.k2dengine.input.Keys.SPACE) || input.isKeyJustPressed(com.k2dengine.input.Keys.UP)) {
+        if (input.isKeyJustPressed(Keys.SPACE) || input.isKeyJustPressed(Keys.UP)) {
             _jumpRequested = true
         }
     }
     
-    override fun onCollisionEnter(other: com.k2dengine.physics.Collider) {
-        // Simplified ground check
+    override fun onCollisionEnter(other: Collider) {
         if (other.gameObject.name == "Ground" || other.gameObject.name.startsWith("Platform")) {
             _grounded = true
         }
     }
     
-    override fun onCollisionExit(other: com.k2dengine.physics.Collider) {
+    override fun onCollisionExit(other: Collider) {
         if (other.gameObject.name == "Ground" || other.gameObject.name.startsWith("Platform")) {
             _grounded = false
         }
