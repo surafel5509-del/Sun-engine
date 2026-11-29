@@ -20,22 +20,35 @@ import kotlin.math.*
 class RenderManager {
     
     companion object {
-        // Shared white texture for drawing primitives
-        val whiteTexture: GdxTexture = GdxTexture(1, 1, Pixmap.Format.RGBA8888).apply {
-            val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
-            pixmap.setColor(1f, 1f, 1f, 1f)
-            pixmap.fill()
-            draw(pixmap, 0, 0)
-            pixmap.dispose()
-        }
+        private var _whiteTexture: GdxTexture? = null
+
+        /**
+         * Shared 1x1 white texture used for drawing primitives.
+         *
+         * Created on first use (i.e. on the GL thread) because GL resources must
+         * not be allocated while the Android Activity is still being created.
+         */
+        val whiteTexture: GdxTexture
+            get() = _whiteTexture ?: GdxTexture(1, 1, Pixmap.Format.RGBA8888).apply {
+                val pixmap = Pixmap(1, 1, Pixmap.Format.RGBA8888)
+                pixmap.setColor(1f, 1f, 1f, 1f)
+                pixmap.fill()
+                draw(pixmap, 0, 0)
+                pixmap.dispose()
+                _whiteTexture = this
+            }
     }
     
-    // Main batch for sprite rendering
+    // Main batch for sprite rendering (GL resources are created in initialize())
     val spriteBatch = RenderBatch(2000)
     
-    // Shape renderer for debug drawing
-    private val _shapeRenderer = ShapeRenderer()
-    val shapeRenderer: ShapeRenderer get() = _shapeRenderer
+    // Shape renderer for debug drawing (created in initialize())
+    private var _shapeRendererRef: ShapeRenderer? = null
+    val shapeRenderer: ShapeRenderer
+        get() = _shapeRendererRef ?: ShapeRenderer().also { _shapeRendererRef = it }
+
+    private val _shapeRenderer: ShapeRenderer
+        get() = shapeRenderer
     
     // Cameras
     private val _cameras = mutableListOf<Camera>()
@@ -53,12 +66,25 @@ class RenderManager {
     var viewportWidth: Float = 0f
     var viewportHeight: Float = 0f
     
+    /**
+     * Creates the GL resources. Called from `Engine.create()`, which libGDX
+     * invokes on the render thread once the GL surface exists.
+     */
     fun initialize() {
-        // Create default camera
-        activeCamera = Camera(1f, 1f).apply {
-            position.set(0.5f, 0.5f)
+        // Force creation of the GL objects while we are on the GL thread
+        spriteBatch.initialize()
+        whiteTexture
+        shapeRenderer
+
+        // Create default camera sized to the current screen
+        val w = max(1, Gdx.graphics.width).toFloat()
+        val h = max(1, Gdx.graphics.height).toFloat()
+        viewportWidth = w
+        viewportHeight = h
+        activeCamera = Camera(w, h).apply {
+            position.set(w * 0.5f, h * 0.5f)
         }
-        addCamera(mainCamera!!)
+        addCamera(activeCamera!!)
     }
     
     fun resize(width: Int, height: Int) {
@@ -87,6 +113,11 @@ class RenderManager {
     fun useCamera(camera: Camera) {
         activeCamera = camera
         if (!_cameras.contains(camera)) addCamera(camera)
+        // Size the camera to the surface once, without resetting it every frame
+        if (viewportWidth > 0f && viewportHeight > 0f &&
+            (camera.viewportWidth != viewportWidth || camera.viewportHeight != viewportHeight)) {
+            camera.setViewport(viewportWidth, viewportHeight)
+        }
     }
     
     /** The camera used for rendering (alias of [activeCamera]). */
@@ -255,7 +286,9 @@ class RenderManager {
     // Cleanup
     fun dispose() {
         spriteBatch.dispose()
-        _shapeRenderer.dispose()
-        // Note: whiteTexture is managed by companion object
+        _shapeRendererRef?.dispose()
+        _shapeRendererRef = null
+        _whiteTexture?.dispose()
+        _whiteTexture = null
     }
 }

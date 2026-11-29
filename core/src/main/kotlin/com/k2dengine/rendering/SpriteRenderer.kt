@@ -200,7 +200,13 @@ class Material(
     }
     
     companion object {
-        val DEFAULT = Material(
+        /**
+         * Default sprite material. The shader is compiled lazily so that merely
+         * referencing [Material] never touches OpenGL off the render thread.
+         */
+        val DEFAULT: Material by lazy { createDefault() }
+
+        private fun createDefault(): Material = Material(
             com.badlogic.gdx.graphics.glutils.ShaderProgram(
                 """
                 attribute vec4 a_position;

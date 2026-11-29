@@ -17,7 +17,23 @@ class RenderBatch(
     private val shader: ShaderProgram? = null
 ) {
     
-    private val _batch = SpriteBatch(capacity, shader)
+    // GL resources are created lazily so a RenderBatch can be constructed off
+    // the GL thread (e.g. while the host Activity is still starting up).
+    private var _batchRef: SpriteBatch? = null
+
+    /** True once the underlying [SpriteBatch] has been created. */
+    val isInitialized: Boolean get() = _batchRef != null
+
+    /** Creates the underlying GL resources. Must be called on the GL thread. */
+    fun initialize() {
+        if (_batchRef == null) {
+            _batchRef = SpriteBatch(capacity, shader)
+        }
+    }
+
+    private val _batch: SpriteBatch
+        get() = _batchRef ?: SpriteBatch(capacity, shader).also { _batchRef = it }
+
     private var _drawCalls = 0
     private var _verticesDrawn = 0
     
@@ -237,7 +253,8 @@ class RenderBatch(
     
     // Dispose
     fun dispose() {
-        _batch.dispose()
+        _batchRef?.dispose()
+        _batchRef = null
     }
     
     // Blending

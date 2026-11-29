@@ -45,10 +45,22 @@ abstract class Game : ApplicationListener {
     override fun create() {
         engine = createEngine(this)
             .setOnCreate { eng ->
-                SceneManager.loadScene(createInitialScene())
+                val initialScene = createInitialScene()
+                if (SceneManager.currentScene !== initialScene) {
+                    SceneManager.loadScene(initialScene)
+                }
                 onCreate()
             }
+            .setOnUpdate { dt -> onUpdate(dt) }
+            .setOnFixedUpdate { dt -> onFixedUpdate(dt) }
+            .setOnLateUpdate { dt -> onLateUpdate(dt) }
+            .setOnRender { dt -> onRender(dt) }
             .build()
+
+        // Boot the engine: initializes every system on the render thread and
+        // fires onCreate, which loads the first scene. Without this the engine
+        // stays in its stopped state and nothing is ever drawn.
+        engine.create()
     }
     
     override fun resize(width: Int, height: Int) {

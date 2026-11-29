@@ -39,6 +39,12 @@ class Scene(val name: String = "Scene") : CoroutineScope by CoroutineScope(Super
     }
 
     internal val _rootObjects = mutableListOf<GameObject>()
+    /**
+     * Camera used to render this scene. When set, the engine switches the
+     * renderer to it automatically.
+     */
+    var camera: com.k2dengine.rendering.Camera? = null
+    
     internal val _allObjects = mutableListOf<GameObject>()
     internal val _objectsToAdd = mutableListOf<GameObject>()
     internal val _objectsToRemove = mutableListOf<GameObject>()

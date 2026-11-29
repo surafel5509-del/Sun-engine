@@ -56,6 +56,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
     private var _accumulator = 0.0
     private var _frameCount = 0L
     private var _fpsTimer = 0f
+    private var _logTimer = 0f
     var currentFPS = 0
     
     // Configuration
@@ -68,6 +69,14 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
     var onPause: () -> Unit = {}
     var onResume: () -> Unit = {}
     var onDispose: () -> Unit = {}
+    /** Per-frame game logic, after component updates. */
+    var onUpdate: (Float) -> Unit = {}
+    /** Per-fixed-step game logic, before physics is stepped. */
+    var onFixedUpdate: (Float) -> Unit = {}
+    /** Per-frame late logic, after physics. */
+    var onLateUpdate: (Float) -> Unit = {}
+    /** Custom drawing, inside the engine's open sprite batch. */
+    var onRender: (Float) -> Unit = {}
     
     init {
         instance = this
@@ -84,6 +93,10 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         assetManager.initialize()
         scriptManager.initialize()
         uiManager.initialize()
+        
+        // Size the render/UI systems to the real surface
+        renderManager.resize(Gdx.graphics.width, Gdx.graphics.height)
+        uiManager.resize(Gdx.graphics.width, Gdx.graphics.height)
         
         // Initialize physics
         physicsManager = PhysicsManager()
@@ -142,6 +155,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
                 
                 while (_accumulator >= fixedDt) {
                     SceneManager.currentScene!!.fixedUpdate()
+                    onFixedUpdate(fixedDt.toFloat())
                     physicsManager?.step(fixedDt.toFloat())
                     _accumulator -= fixedDt
                 }
@@ -149,6 +163,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
             
             // Variable timestep updates
             SceneManager.currentScene?.update(deltaTime)
+            onUpdate(deltaTime)
             scriptManager.update(deltaTime)
             uiManager.update(deltaTime)
             
@@ -159,11 +174,26 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
             
             // Late updates
             SceneManager.currentScene?.lateUpdate(deltaTime)
+            onLateUpdate(deltaTime)
         }
         
         // Render
         renderFrame(deltaTime)
 
+        // Periodic health log (visible in logcat for CI smoke tests)
+        if (Debug.enabled) {
+            _logTimer += deltaTime
+            if (_logTimer >= 2f) {
+                _logTimer = 0f
+                val scene = SceneManager.currentScene
+                Gdx.app.log(
+                    "K2DEngine",
+                    "frame=$_frameCount fps=$currentFPS scene=${scene?.name ?: "none"} " +
+                        "objects=${scene?.objectCount ?: 0} draws=${renderManager.totalDrawCalls}"
+                )
+            }
+        }
+        
         // Clear one-frame input edges once every system has seen them
         inputManager.endFrame()
     }
@@ -173,12 +203,17 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         Gdx.gl.glClearColor(clearColor.r, clearColor.g, clearColor.b, clearColor.a)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         
-        // Render scene
-        SceneManager.currentScene?.let { scene ->
-            renderManager.beginFrame()
-            renderManager.renderScene(scene)
-            renderManager.endFrame()
+        // Use the active scene's camera when it defines one
+        val scene = SceneManager.currentScene
+        scene?.camera?.let { camera ->
+            if (renderManager.activeCamera !== camera) renderManager.useCamera(camera)
         }
+        
+        // Render scene + custom game rendering inside the same batch
+        renderManager.beginFrame()
+        scene?.let { renderManager.renderScene(it) }
+        onRender(deltaTime)
+        renderManager.endFrame()
         
         // Render UI
         uiManager.render(deltaTime)
@@ -268,6 +303,10 @@ class EngineBuilder(private val applicationListener: ApplicationListener) {
     private var _clearColor = com.k2dengine.math.Color.BLACK
     private var _vsync = true
     private var _onCreate: (Engine) -> Unit = {}
+    private var _onUpdate: (Float) -> Unit = {}
+    private var _onFixedUpdate: (Float) -> Unit = {}
+    private var _onLateUpdate: (Float) -> Unit = {}
+    private var _onRender: (Float) -> Unit = {}
     
     fun setTargetFPS(fps: Int): EngineBuilder {
         _targetFPS = fps
@@ -294,6 +333,26 @@ class EngineBuilder(private val applicationListener: ApplicationListener) {
         return this
     }
     
+    fun setOnUpdate(callback: (Float) -> Unit): EngineBuilder {
+        _onUpdate = callback
+        return this
+    }
+    
+    fun setOnFixedUpdate(callback: (Float) -> Unit): EngineBuilder {
+        _onFixedUpdate = callback
+        return this
+    }
+    
+    fun setOnLateUpdate(callback: (Float) -> Unit): EngineBuilder {
+        _onLateUpdate = callback
+        return this
+    }
+    
+    fun setOnRender(callback: (Float) -> Unit): EngineBuilder {
+        _onRender = callback
+        return this
+    }
+    
     fun build(): Engine {
         val engine = Engine()
         Engine.targetFPS = _targetFPS
@@ -301,6 +360,10 @@ class EngineBuilder(private val applicationListener: ApplicationListener) {
         engine.clearColor = _clearColor
         engine.vsync = _vsync
         engine.onCreate = _onCreate
+        engine.onUpdate = _onUpdate
+        engine.onFixedUpdate = _onFixedUpdate
+        engine.onLateUpdate = _onLateUpdate
+        engine.onRender = _onRender
         return engine
     }
 }

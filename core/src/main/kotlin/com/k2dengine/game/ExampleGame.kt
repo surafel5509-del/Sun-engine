@@ -42,6 +42,7 @@ class ExampleGame : K2DGame() {
         _camera = Camera(Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat()).apply {
             position.set(Gdx.graphics.width * 0.5f, Gdx.graphics.height * 0.5f)
         }
+        scene.camera = _camera
         
         // Create font
         _font = BitmapFont()
@@ -62,6 +63,9 @@ class ExampleGame : K2DGame() {
         
         // Create UI
         createUI()
+        
+        // Make the demo visible immediately
+        Engine.instance?.renderManager?.useCamera(_camera!!)
         
         // Add behaviour to scene
         val controller = GameObject("InputController").apply {

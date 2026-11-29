@@ -18,19 +18,21 @@ class K2DAndroidLauncher : AndroidApplication() {
         // Core has no generated BuildConfig, so the host forwards its own flag.
         Debug.enabled = BuildConfig.DEBUG
 
+        // Conservative defaults: GLES 2.0 and no MSAA, so the surface is
+        // created on every device and emulator (GLES3/4x MSAA can fail).
         val config = AndroidApplicationConfiguration().apply {
+            useGL30 = false
             useImmersiveMode = true
             useWakelock = true
             useAccelerometer = false
             useCompass = false
-            numSamples = 2
+            numSamples = 0
             r = 8
             g = 8
             b = 8
             a = 8
             depth = 16
-            stencil = 8
-            useGL30 = true
+            stencil = 0
         }
 
         val engine = K2DEngine.Builder()

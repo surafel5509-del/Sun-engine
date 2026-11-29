@@ -316,3 +316,160 @@ jobs:
           generate_release_notes: true
           files: dist/*
           fail_on_unmatched_files: true
+
+  # ---------------------------------------------------------------------------
+  # Runtime smoke test: boots an emulator, installs the debug APK, launches the
+  # game and verifies that the render loop actually produces frames.
+  # ---------------------------------------------------------------------------
+  smoke:
+    name: Emulator smoke test
+    needs: build
+    if: |
+      always() && needs.build.result == 'success' && (
+        github.event_name != 'push'
+        || startsWith(github.ref, 'refs/tags/')
+        || contains(github.event.head_commit.message, '[smoke]')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          pattern: k2d-engine-apk-*
+          merge-multiple: true
+          path: dist
+
+      - name: Install and launch on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          disable-animations: true
+          emulator-options: >-
+            -no-snapshot -no-window -gpu swiftshader_indirect
+            -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: |
+            set -uo pipefail
+            mkdir -p smoke
+
+            echo "::group::install"
+            adb install -r dist/*-debug.apk
+            echo "::endgroup::"
+
+            adb logcat -c
+            adb shell am start -W -n com.k2dengine.game/com.k2dengine.android.K2DAndroidLauncher \
+              | tee smoke/am-start.txt
+
+            sleep 25
+
+            echo "::group::process state"
+            PID=$(adb shell pidof com.k2dengine.game | tr -d '\r')
+            echo "$PID" > smoke/pid.txt
+            echo "pid=${PID:-<none>}"
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" \
+              > smoke/activity.txt 2>/dev/null || true
+            cat smoke/activity.txt || true
+            echo "::endgroup::"
+
+            adb shell screencap -p /sdcard/shot.png || true
+            adb pull /sdcard/shot.png smoke/shot.png >/dev/null 2>&1 || true
+            adb logcat -d > smoke/logcat.txt || true
+            grep -A40 "FATAL EXCEPTION" smoke/logcat.txt > smoke/crash.txt 2>/dev/null || true
+            grep "K2DEngine" smoke/logcat.txt | tail -20 > smoke/engine.txt 2>/dev/null || true
+
+            echo "::group::engine log"
+            cat smoke/engine.txt || true
+            echo "::endgroup::"
+
+            FAILED=0
+            if [ -s smoke/crash.txt ]; then
+              echo "::error::The app crashed on launch"
+              cat smoke/crash.txt
+              FAILED=1
+            fi
+            if [ -z "${PID:-}" ]; then
+              echo "::error::The app process is not running after launch"
+              FAILED=1
+            fi
+            if ! grep -q "Engine created" smoke/engine.txt; then
+              echo "::error::The engine never started"
+              FAILED=1
+            fi
+            if ! grep -q "fps=" smoke/engine.txt; then
+              echo "::error::No frames rendered (render loop stalled)"
+              FAILED=1
+            fi
+
+            echo "::group::screenshot"
+            if [ -f smoke/shot.png ]; then
+              python3 tools/ci/analyze_screenshot.py smoke/shot.png || FAILED=1
+            else
+              echo "::error::Could not capture a screenshot"
+              FAILED=1
+            fi
+            echo "::endgroup::"
+
+            {
+              echo "### Emulator smoke test"
+              echo ""
+              echo '```'
+              cat smoke/engine.txt 2>/dev/null || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            exit $FAILED
+
+      - name: Upload smoke test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-smoke-${{ github.run_number }}
+          path: smoke/
+          if-no-files-found: warn
+
+      - name: Report smoke test failures on the commit
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          {
+            echo "### ❌ Emulator smoke test failed"
+            echo ""
+            echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            if [ -s smoke/crash.txt ]; then
+              echo '**Crash logcat:**'
+              echo ""
+              echo '```text'
+              head -c 60000 smoke/crash.txt
+              echo '```'
+            else
+              echo '**Engine log:**'
+              echo ""
+              echo '```text'
+              head -c 20000 smoke/engine.txt 2>/dev/null || true
+              echo '```'
+              echo ""
+              echo '**Launch output:**'
+              echo ""
+              echo '```text'
+              head -c 20000 smoke/am-start.txt 2>/dev/null || true
+              echo '```'
+            fi
+          } > smoke-comment.md || true
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+            -F body=@smoke-comment.md > /dev/null || true
