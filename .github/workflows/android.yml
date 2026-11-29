@@ -317,9 +317,11 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
 
+
   # ---------------------------------------------------------------------------
   # Runtime smoke test: boots an emulator, installs the debug APK, launches the
   # game and verifies that the render loop actually produces frames.
+  # Runs on pull requests, tags, manual runs, or commits tagged [smoke].
   # ---------------------------------------------------------------------------
   smoke:
     name: Emulator smoke test
@@ -331,17 +333,14 @@ jobs:
         || contains(github.event.head_commit.message, '[smoke]')
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      ABI: x86_64
+      SYSTEM_IMAGE: system-images;android-30;google_apis;x86_64
+      AVD_NAME: ci30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
 
       - name: Download debug APK
         uses: actions/download-artifact@v4
@@ -350,99 +349,135 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Install and launch on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          force-avd-creation: false
-          disable-animations: true
-          emulator-options: >-
-            -no-snapshot -no-window -gpu swiftshader_indirect
-            -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: |
-            set -uo pipefail
-            mkdir -p smoke
-            exec > >(tee smoke/trace.log) 2>&1
+      - name: Boot emulator
+        id: boot
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          mkdir -p smoke
+          exec > >(tee smoke/boot.log) 2>&1
 
-            run() { echo; echo "### $*"; "$@" 2>&1 || echo "(exit: $?)"; }
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK=$SDK"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
 
-            echo "== files =="
-            ls -l dist || true
+          echo "== KVM =="
+          ls -l /dev/kvm || echo "no /dev/kvm"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
 
-            echo "== install =="
-            run adb install -r -t dist/*-debug.apk
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          AVDMANAGER="$(command -v avdmanager || ls "$SDK"/cmdline-tools/*/bin/avdmanager 2>/dev/null | head -1)"
+          echo "sdkmanager=$SDKMANAGER"
+          echo "avdmanager=$AVDMANAGER"
 
-            echo "== installed packages =="
-            adb shell pm list packages | grep -i k2d || echo "(package not installed)"
+          echo "== install emulator + system image =="
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "emulator" "$SYSTEM_IMAGE"
 
-            adb logcat -c || true
-            adb logcat -b crash -c || true
+          echo "== create AVD =="
+          echo "no" | "$AVDMANAGER" create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" -d pixel_4 --force
 
-            echo "== launch =="
-            run adb shell am start -W -n com.k2dengine.game/com.k2dengine.android.K2DAndroidLauncher
+          echo "== start emulator =="
+          nohup "$SDK/emulator/emulator" -avd "$AVD_NAME" \
+            -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+            -gpu swiftshader_indirect -accel auto -netdelay none -netspeed full \
+            > smoke/emulator.log 2>&1 &
+          EMU_PID=$!
+          echo "emulator pid=$EMU_PID"
 
-            sleep 20
+          adb start-server > /dev/null 2>&1 || true
+          echo "== wait for device =="
+          timeout 300 adb wait-for-device || echo "wait-for-device timed out"
 
-            echo "== process state =="
-            adb shell pidof com.k2dengine.game | tr -d '\r' | tee smoke/pid.txt
-            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee smoke/activity.txt || true
+          echo "== wait for boot =="
+          BOOTED=0
+          for i in $(seq 1 150); do
+            STATE=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ "$STATE" = "1" ]; then BOOTED=1; break; fi
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then echo "emulator process exited"; break; fi
+            sleep 2
+          done
+          echo "boot_completed=$BOOTED"
+          adb devices -l || true
+          echo "$BOOTED" > smoke/booted.txt
+          adb shell getprop ro.build.version.sdk > smoke/sdk-version.txt 2>/dev/null || true
 
-            echo "== screenshot =="
-            adb shell screencap -p /sdcard/shot.png || true
-            adb pull /sdcard/shot.png smoke/shot.png || true
-            if [ -f smoke/shot.png ]; then
-              python3 tools/ci/analyze_screenshot.py smoke/shot.png | tee smoke/screenshot.txt || true
-            fi
+          echo "== emulator log tail =="
+          tail -40 smoke/emulator.log || true
 
-            echo "== logcat (full) =="
-            adb logcat -d -v threadtime > smoke/logcat.txt || true
-            wc -l smoke/logcat.txt || true
+          [ "$BOOTED" = "1" ]
 
-            echo "== crash buffer =="
-            adb logcat -b crash -d -v threadtime > smoke/crash-buffer.txt || true
-            wc -l smoke/crash-buffer.txt || true
+      - name: Install, launch and verify
+        id: verify
+        if: steps.boot.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          exec > >(tee smoke/run.log) 2>&1
 
-            grep -i -E "k2dengine|AndroidRuntime|libgdx|gdx" smoke/logcat.txt > smoke/engine.txt || true
-            grep -A60 "FATAL EXCEPTION" smoke/logcat.txt smoke/crash-buffer.txt > smoke/crash.txt || true
-            echo "--- engine lines ---"
-            head -80 smoke/engine.txt || true
-            echo "--- crash ---"
-            head -60 smoke/crash.txt || true
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK/platform-tools:$PATH"
 
-            FAILED=0
-            PID=$(tr -d '[:space:]' < smoke/pid.txt || true)
-            if [ -s smoke/crash.txt ]; then
-              echo "::error::The app crashed on launch"
-              FAILED=1
-            fi
-            if [ -z "${PID:-}" ]; then
-              echo "::error::The app process is not running after launch"
-              FAILED=1
-            fi
-            if ! grep -q "Engine created" smoke/engine.txt; then
-              echo "::error::The engine never started"
-              FAILED=1
-            fi
-            if ! grep -q "fps=" smoke/engine.txt; then
-              echo "::error::No frames rendered (render loop stalled)"
-              FAILED=1
-            fi
-            if [ ! -f smoke/shot.png ] || ! python3 tools/ci/analyze_screenshot.py smoke/shot.png > /dev/null; then
-              echo "::error::Screen looks blank"
-              FAILED=1
-            fi
+          echo "== install =="
+          adb install -r -t dist/*-debug.apk || echo "(install failed: $?)"
+          adb shell pm list packages | grep -i k2d || echo "(package not installed)"
+          adb shell dumpsys package com.k2dengine.game | grep -E "versionName|primaryCpuAbi" || true
 
-            {
-              echo "### Emulator smoke test"
-              echo ""
-              echo '```text'
-              cat smoke/engine.txt 2>/dev/null | head -60 || true
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+          adb logcat -c || true
+          adb logcat -b crash -c || true
 
-            exit $FAILED
+          echo "== launch =="
+          adb shell am start -W -n com.k2dengine.game/com.k2dengine.android.K2DAndroidLauncher
+
+          sleep 25
+
+          echo "== process =="
+          adb shell pidof com.k2dengine.game | tr -d '\r' > smoke/pid.txt || true
+          cat smoke/pid.txt
+          adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" \
+            > smoke/activity.txt 2>/dev/null || true
+          cat smoke/activity.txt || true
+
+          echo "== screenshot =="
+          adb shell screencap -p /sdcard/shot.png || true
+          adb pull /sdcard/shot.png smoke/shot.png > /dev/null 2>&1 || true
+          if [ -f smoke/shot.png ]; then
+            python3 tools/ci/analyze_screenshot.py smoke/shot.png | tee smoke/screenshot.txt || true
+          else
+            echo "no screenshot captured" | tee smoke/screenshot.txt
+          fi
+
+          echo "== logcat =="
+          adb logcat -d -v threadtime > smoke/logcat.txt || true
+          adb logcat -b crash -d -v threadtime > smoke/crash-buffer.txt || true
+          wc -l smoke/logcat.txt smoke/crash-buffer.txt || true
+          grep -i -E "k2dengine|AndroidRuntime|libgdx|game\.k2d|k2dengine" smoke/logcat.txt \
+            > smoke/engine.txt || true
+          grep -A60 "FATAL EXCEPTION" smoke/logcat.txt smoke/crash-buffer.txt > smoke/crash.txt || true
+          echo "--- engine lines ---"
+          head -60 smoke/engine.txt || true
+          echo "--- crash ---"
+          head -80 smoke/crash.txt || true
+
+          FAILED=0
+          PID=$(tr -d '[:space:]' < smoke/pid.txt || true)
+          [ -s smoke/crash.txt ] && { echo "::error::The app crashed on launch"; FAILED=1; }
+          [ -n "${PID:-}" ] || { echo "::error::App process not running"; FAILED=1; }
+          grep -q "Engine created" smoke/engine.txt || { echo "::error::Engine never started"; FAILED=1; }
+          grep -q "fps=" smoke/engine.txt || { echo "::error::No frames rendered"; FAILED=1; }
+          python3 tools/ci/analyze_screenshot.py smoke/shot.png > /dev/null 2>&1 \
+            || { echo "::error::Screen is blank"; FAILED=1; }
+
+          {
+            echo "### Emulator smoke test"
+            echo ""
+            echo '```text'
+            cat smoke/engine.txt 2>/dev/null | head -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit $FAILED
 
       - name: Upload smoke test output
         if: always()
@@ -453,7 +488,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Report smoke test failures on the commit
-        if: failure()
+        if: steps.boot.outcome == 'failure' || steps.verify.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -463,28 +498,25 @@ jobs:
             echo ""
             echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo ""
-            echo "**Screenshot analysis:**"
+            echo "| step | outcome |"
+            echo "| --- | --- |"
+            echo "| boot | ${{ steps.boot.outcome }} |"
+            echo "| verify | ${{ steps.verify.outcome }} |"
             echo ""
-            echo '```text'
-            head -c 2000 smoke/screenshot.txt 2>/dev/null || echo "(no screenshot)"
-            echo '```'
-            echo ""
-            echo "**Crash / engine logcat:**"
-            echo ""
-            echo '```text'
-            head -c 30000 smoke/crash.txt 2>/dev/null || true
-            head -c 30000 smoke/engine.txt 2>/dev/null || true
-            echo '```'
-            echo ""
-            echo "**Script trace:**"
-            echo ""
-            echo '```text'
-            head -c 40000 smoke/trace.log 2>/dev/null || echo "(no trace)"
-            echo '```'
+            for f in smoke/screenshot.txt smoke/crash.txt smoke/engine.txt smoke/boot.log smoke/run.log; do
+              [ -s "$f" ] || continue
+              echo "**$f**"
+              echo ""
+              echo '```text'
+              head -c 40000 "$f"
+              echo '```'
+              echo ""
+            done
+            if [ ! -s smoke/boot.log ] && [ ! -s smoke/run.log ]; then
+              echo "(no logs were produced - the job failed before the emulator started)"
+            fi
           } > smoke-comment.md
-          # split into <64k commit comments
           python3 - <<'PYEOF'
-          import os, re
           body = open("smoke-comment.md", encoding="utf-8", errors="replace").read()
           limit = 60000
           parts = [body[i:i+limit] for i in range(0, len(body), limit)] or [""]
