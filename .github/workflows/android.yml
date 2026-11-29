@@ -232,8 +232,17 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Upload APKs (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: k2d-engine-apk-${{ steps.version.outputs.name }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error
+
       - name: Post APK details on the commit
         if: ${{ inputs.report_details == true || contains(github.event.head_commit.message, '[report-apk]') }}
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -257,14 +266,6 @@ jobs:
             echo '```'
           } > comment.md
           gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" -F body=@"comment.md" > /dev/null
-
-      - name: Upload APKs (artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: k2d-engine-apk-${{ steps.version.outputs.name }}
-          path: dist/
-          retention-days: 30
-          if-no-files-found: error
 
       - name: Upload build reports on failure
         if: failure()
