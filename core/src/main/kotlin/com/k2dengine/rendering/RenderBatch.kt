@@ -48,7 +48,7 @@ class RenderBatch(
         _batch.end()
     }
     
-    fun isDrawing: Boolean = _batch.isDrawing
+    fun isDrawing(): Boolean = _batch.isDrawing
     
     // Projection
     fun setProjectionMatrix(matrix: com.badlogic.gdx.math.Matrix4) {
@@ -117,7 +117,10 @@ class RenderBatch(
     fun draw(texture: Texture, x: Float, y: Float, originX: Float, originY: Float, 
              width: Float, height: Float, scaleX: Float, scaleY: Float, rotation: Float) {
         if (!_batch.isDrawing) return
-        _batch.draw(texture.gdxTexture, x, y, originX, originY, width, height, scaleX, scaleY, rotation)
+        _batch.draw(
+            com.badlogic.gdx.graphics.g2d.TextureRegion(texture.gdxTexture),
+            x, y, originX, originY, width, height, scaleX, scaleY, rotation
+        )
         _drawCalls++
         _verticesDrawn += 4
     }
@@ -165,10 +168,13 @@ class RenderBatch(
         
         val dx = x2 - x1
         val dy = y2 - y1
-        val length = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        val angle = Math.atan2(dy.toDouble(), dx.toDouble()).toFloat() * 180f / Math.PI
-        
-        _batch.draw(RenderManager.whiteTexture, x1, y1, 0f, thickness * 0.5f, length, thickness, 1f, 1f, angle)
+        val length = kotlin.math.hypot(dx, dy)
+        val angle = kotlin.math.atan2(dy, dx) * 180f / kotlin.math.PI.toFloat()
+
+        _batch.draw(
+            RenderManager.whiteTexture,
+            x1, y1, 0f, thickness * 0.5f, length, thickness, 1f, 1f, angle
+        )
         
         color?.let { setColor(prevColor) }
         _drawCalls++

@@ -3,6 +3,7 @@ package com.k2dengine.rendering
 import com.k2dengine.core.Component
 import com.k2dengine.math.Color
 import com.k2dengine.math.Vector2
+import kotlin.math.*
 
 /**
  * Component that renders a Sprite on a GameObject.
@@ -63,7 +64,7 @@ class SpriteRenderer : Component() {
     }
     
     // Material property
-    val material: Material?
+    var material: Material?
         get() = _material
         set(value) {
             if (_material === value) return

@@ -4,6 +4,7 @@ import com.badlogic.gdx.math.Matrix3 as GdxMatrix3
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.*
 
 /**
  * 3x3 Matrix for 2D transformations (translation, rotation, scale, shear).
@@ -39,15 +40,15 @@ class Matrix3 internal constructor(
     operator fun get(row: Int, col: Int): Float = values[col * 3 + row]
     operator fun set(row: Int, col: Int, value: Float) { values[col * 3 + row] = value }
     
-    val m00: Float get() = values[0] set(v) { values[0] = v }
-    val m10: Float get() = values[1] set(v) { values[1] = v }
-    val m20: Float get() = values[2] set(v) { values[2] = v }
-    val m01: Float get() = values[3] set(v) { values[3] = v }
-    val m11: Float get() = values[4] set(v) { values[4] = v }
-    val m21: Float get() = values[5] set(v) { values[5] = v }
-    val m02: Float get() = values[6] set(v) { values[6] = v }
-    val m12: Float get() = values[7] set(v) { values[7] = v }
-    val m22: Float get() = values[8] set(v) { values[8] = v }
+    var m00: Float get() = values[0] set(v) { values[0] = v }
+    var m10: Float get() = values[1] set(v) { values[1] = v }
+    var m20: Float get() = values[2] set(v) { values[2] = v }
+    var m01: Float get() = values[3] set(v) { values[3] = v }
+    var m11: Float get() = values[4] set(v) { values[4] = v }
+    var m21: Float get() = values[5] set(v) { values[5] = v }
+    var m02: Float get() = values[6] set(v) { values[6] = v }
+    var m12: Float get() = values[7] set(v) { values[7] = v }
+    var m22: Float get() = values[8] set(v) { values[8] = v }
     
     // Setters
     fun setIdentity(): Matrix3 {

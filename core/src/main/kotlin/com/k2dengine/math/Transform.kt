@@ -1,5 +1,7 @@
 package com.k2dengine.math
 
+import kotlin.math.*
+
 /**
  * 2D Transform component combining position, rotation, and scale.
  * Provides local-to-world matrix computation with dirty flag optimization.

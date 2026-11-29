@@ -2,11 +2,12 @@ package com.k2dengine.rendering
 
 import com.badlogic.gdx.graphics.Texture as GdxTexture
 import com.badlogic.gdx.graphics.g2d.TextureRegion as GdxTextureRegion
-import com.badlogic.gdx.graphics.g2d.TextureAtlas
+import com.badlogic.gdx.graphics.g2d.TextureAtlas as GdxTextureAtlas
 import com.badlogic.gdx.graphics.g2d.Sprite as GdxSprite
 import com.k2dengine.math.Color
 import com.k2dengine.math.Rect
 import com.k2dengine.math.Vector2
+import kotlin.math.*
 
 /**
  * Sprite represents a drawable 2D image with transformation and color properties.
@@ -49,8 +50,14 @@ class Sprite(
     val region: TextureRegion? get() = _region
     val gdxSprite: GdxSprite? get() = _gdxSprite
     
-    val width: Float get() = _gdxSprite?.width ?: (_region?.width ?: _texture?.width ?: 0f)
-    val height: Float get() = _gdxSprite?.height ?: (_region?.height ?: _texture?.height ?: 0f)
+    val width: Float get() = _gdxSprite?.width
+        ?: _region?.width?.toFloat()
+        ?: _texture?.width?.toFloat()
+        ?: 0f
+    val height: Float get() = _gdxSprite?.height
+        ?: _region?.height?.toFloat()
+        ?: _texture?.height?.toFloat()
+        ?: 0f
     val size: Vector2 get() = Vector2(width, height)
     
     val rect: Rect get() = Rect(position.x, position.y, width * scale.x, height * scale.y)
@@ -75,8 +82,8 @@ class Sprite(
             scale.set(sprite.scaleX, sprite.scaleY)
             origin.set(sprite.originX / width, sprite.originY / height)
             color.set(sprite.color.r, sprite.color.g, sprite.color.b, sprite.color.a)
-            flipX = sprite.flipX
-            flipY = sprite.flipY
+            flipX = sprite.isFlipX
+            flipY = sprite.isFlipY
         }
     }
     
@@ -127,17 +134,22 @@ class Sprite(
     }
     
     // Utility
-    fun copy(): Sprite = Sprite().apply {
-        position.set(this@copy.position)
-        rotation = this@copy.rotation
-        scale.set(this@copy.scale)
-        origin.set(this@copy.origin)
-        color.set(this@copy.color)
-        flipX = this@copy.flipX
-        flipY = this@copy.flipY
-        zIndex = this@copy.zIndex
-        if (_texture != null) setTexture(_texture!!)
-        else if (_region != null) setRegion(_region!!)
+    fun copy(): Sprite {
+        val src = this
+        return Sprite().apply {
+            position.set(src.position)
+            rotation = src.rotation
+            scale.set(src.scale)
+            origin.set(src.origin)
+            color.set(src.color)
+            flipX = src.flipX
+            flipY = src.flipY
+            zIndex = src.zIndex
+            val texture = src._texture
+            val region = src._region
+            if (texture != null) setTexture(texture)
+            else if (region != null) setRegion(region)
+        }
     }
     
     override fun toString(): String = "Sprite(pos=$position, size=${size}, rot=$rotation°)"
@@ -162,7 +174,8 @@ class Texture(private val _gdxTexture: GdxTexture) {
     
     companion object {
         fun load(path: String): Texture = Texture(GdxTexture(path))
-        fun loadFromFile(file: java.io.File): Texture = Texture(GdxTexture(file))
+        fun loadFromFile(file: java.io.File): Texture =
+            Texture(GdxTexture(com.badlogic.gdx.files.FileHandle(file)))
         fun create(width: Int, height: Int, format: com.badlogic.gdx.graphics.Pixmap.Format = com.badlogic.gdx.graphics.Pixmap.Format.RGBA8888): Texture = Texture(GdxTexture(width, height, format))
     }
 }
@@ -192,8 +205,8 @@ class TextureRegion(private val _gdxRegion: GdxTextureRegion) {
 /**
  * TextureAtlas for packed sprites.
  */
-class TextureAtlas(private val _gdxAtlas: TextureAtlas) {
-    val gdxAtlas: TextureAtlas get() = _gdxAtlas
+class TextureAtlas(private val _gdxAtlas: GdxTextureAtlas) {
+    val gdxAtlas: GdxTextureAtlas get() = _gdxAtlas
     
     fun findRegion(name: String): TextureRegion? = _gdxAtlas.findRegion(name)?.let { TextureRegion(it) }
     fun findRegions(name: String): List<TextureRegion> = _gdxAtlas.findRegions(name).map { TextureRegion(it) }
@@ -202,6 +215,6 @@ class TextureAtlas(private val _gdxAtlas: TextureAtlas) {
     fun dispose() { _gdxAtlas.dispose() }
     
     companion object {
-        fun load(path: String): TextureAtlas = TextureAtlas(TextureAtlas(path))
+        fun load(path: String): TextureAtlas = TextureAtlas(GdxTextureAtlas(path))
     }
 }

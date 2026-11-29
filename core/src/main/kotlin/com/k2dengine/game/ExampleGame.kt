@@ -24,6 +24,7 @@ import com.k2dengine.core.Engine
 import com.k2dengine.scene.SceneManager
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.math.*
 
 /**
  * Example game demonstrating all engine systems.
@@ -153,7 +154,7 @@ class ExampleGame : K2DGame() {
                 transform.setScale(40f, 40f)
                 
                 val renderer = addComponent(SpriteRenderer()).apply {
-                    sprite = createColoredSprite(Color.HSV((Math.random() * 360).toFloat(), 0.8f, 0.9f))
+                    sprite = createColoredSprite(Color.hsv((Math.random() * 360).toFloat(), 0.8f, 0.9f))
                 }
                 
                 addComponent(BoxCollider()).apply {

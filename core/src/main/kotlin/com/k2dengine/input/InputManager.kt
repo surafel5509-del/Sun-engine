@@ -7,6 +7,7 @@ import com.badlogic.gdx.input.GestureDetector
 import com.k2dengine.math.Vector2
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlin.math.*
 
 /**
  * Central input management system.

@@ -7,6 +7,7 @@ import java.util.UUID
 import com.k2dengine.math.Vector2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlin.math.*
 
 /**
  * Core entity in the scene hierarchy. Contains components and child GameObjects.

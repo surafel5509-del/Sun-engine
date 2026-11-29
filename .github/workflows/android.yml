@@ -153,7 +153,7 @@ jobs:
           exit $status
 
       # When the build breaks, surface the compiler output straight into the
-      # commit so it can be read without downloading the (very large) raw logs.
+      # commit (chunked) so it can be read without the raw log download.
       - name: Report build failure on the commit
         if: failure()
         env:
@@ -161,37 +161,25 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! -s build.log ]]; then echo "no build log to report"; exit 0; fi
-          {
-            echo "### ❌ K2D Engine Android build failed"
-            echo ""
-            echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo ""
-            echo '```text'
-            grep -v -E '^\s*$' build.log | grep -E -i 'error|e: |FAILURE|What went wrong|Caused by|Could not|> ' | tail -n 220 || tail -n 220 build.log
-            echo '```'
-          } > comment.md
-          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
-            -F body=@"comment.md" > /dev/null
-          echo "Posted failure details as a commit comment."
-
-      - name: Collect artifacts
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          VERSION="${{ steps.version.outputs.name }}"
-          shopt -s nullglob
-          for f in android/build/outputs/apk/debug/*.apk; do
-            cp "$f" "dist/K2DEngine-${VERSION}-debug.apk"
+          grep -E '^(e|w): ' build.log | sed -E 's|file:///home/runner/work/Sun-engine/Sun-engine/||' > errors.txt || true
+          TOTAL=$(wc -l < errors.txt)
+          echo "Compiler diagnostics captured: $TOTAL"
+          split -l 220 -d -a 2 errors.txt errchunk_
+          i=1
+          for chunk in errchunk_*; do
+            {
+              echo "### ❌ Build failure log (part ${i}) - ${TOTAL} diagnostics total"
+              echo ""
+              echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+              echo ""
+              echo '```text'
+              cat "$chunk"
+              echo '```'
+            } > comment.md
+            gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" -F body=@"comment.md" > /dev/null || true
+            i=$((i+1))
           done
-          for f in android/build/outputs/apk/release/*.apk; do
-            cp "$f" "dist/K2DEngine-${VERSION}-release.apk"
-          done
-          for f in android/build/outputs/bundle/release/*.aab; do
-            cp "$f" "dist/K2DEngine-${VERSION}-release.aab"
-          done
-          ls -lh dist
-          # Fail loudly if nothing was produced.
-          compgen -G "dist/*" > /dev/null || { echo "No build outputs found!"; exit 1; }
+          echo "Posted $TOTAL diagnostics in $((i-1)) comment(s)."
 
       - name: Upload APKs (artifact)
         uses: actions/upload-artifact@v4

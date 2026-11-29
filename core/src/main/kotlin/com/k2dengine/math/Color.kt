@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.Color as GdxColor
 import kotlin.math.roundToInt
 import kotlin.math.min
 import kotlin.math.max
+import kotlin.math.*
 
 /**
  * Color representation with RGBA components (0-1 range) and utility functions.

@@ -12,6 +12,7 @@ import com.k2dengine.math.Matrix3
 import com.k2dengine.math.Rect
 import com.k2dengine.math.Vector2
 import com.k2dengine.scene.Scene
+import kotlin.math.*
 
 /**
  * Central rendering system managing cameras, batches, and render pipeline.
@@ -241,7 +242,7 @@ class RenderManager {
     
     fun saveScreenshot(file: java.io.File) {
         val pixmap = takeScreenshot()
-        com.badlogic.gdx.graphics.PixmapIO.writePNG(file, pixmap)
+        com.badlogic.gdx.graphics.PixmapIO.writePNG(com.badlogic.gdx.files.FileHandle(file), pixmap)
         pixmap.dispose()
     }
     

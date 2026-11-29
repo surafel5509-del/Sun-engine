@@ -1,291 +1,360 @@
 package com.k2dengine.scripting
 
 import com.badlogic.gdx.Gdx
-import com.badlogic.gdx.files.FileHandle
 import com.k2dengine.core.Component
-import com.k2dengine.core.GameObject
-import kotlinx.coroutines.*
-import java.util.concurrent.ConcurrentHashMap
 import com.k2dengine.core.Engine
+import com.k2dengine.core.GameObject
+import com.k2dengine.math.Color
+import com.k2dengine.math.Vector2
 import com.k2dengine.scene.SceneManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.yield
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Scripting system using Kotlin coroutines for game logic.
- * Provides Behaviour base class with lifecycle methods and coroutine support.
+ * Provides the [Behaviour] base class, tweening helpers and coroutine utilities.
  */
 class ScriptManager : CoroutineScope by CoroutineScope(SupervisorJob()) {
-    
+
     private val _behaviours = ConcurrentHashMap<String, Behaviour>()
-    private val _updateCoroutines = mutableListOf<Job>()
-    private val _fixedUpdateCoroutines = mutableListOf<Job>()
-    private val _lateUpdateCoroutines = mutableListOf<Job>()
-    
-    // Time
-    val time: Double get() = Gdx.graphics.getDeltaTime() * 1000 // milliseconds
+    private var _initialized = false
+
+    /** Milliseconds since the application started. */
+    val time: Double get() = (Gdx.graphics.graphicsTimeMillis).toDouble()
+
+    /** Seconds elapsed during the last frame. */
     val deltaTime: Float get() = Gdx.graphics.deltaTime
+
     val unscaledDeltaTime: Float get() = Gdx.graphics.rawDeltaTime
+
     val frameCount: Long get() = Gdx.graphics.frameId
-    
+
     fun initialize() {
-        // Register built-in behaviours
+        _initialized = true
     }
-    
+
     fun update(deltaTime: Float) {
-        // Clean up completed coroutines
-        _updateCoroutines.removeAll { !it.isActive }
-        _fixedUpdateCoroutines.removeAll { !it.isActive }
-        _lateUpdateCoroutines.removeAll { !it.isActive }
+        if (!_initialized) return
+        for (behaviour in _behaviours.values.toList()) {
+            behaviour.update(deltaTime)
+        }
     }
-    
+
+    fun fixedUpdate(fixedDeltaTime: Float) {
+        if (!_initialized) return
+        for (behaviour in _behaviours.values.toList()) {
+            behaviour.fixedUpdate(fixedDeltaTime)
+        }
+    }
+
+    fun lateUpdate(deltaTime: Float) {
+        if (!_initialized) return
+        for (behaviour in _behaviours.values.toList()) {
+            behaviour.lateUpdate(deltaTime)
+        }
+    }
+
+    fun register(behaviour: Behaviour) {
+        _behaviours[behaviour.behaviourId] = behaviour
+    }
+
+    fun unregister(behaviour: Behaviour) {
+        _behaviours.remove(behaviour.behaviourId)
+    }
+
     fun dispose() {
-        // Cancel all coroutines
-        for (job in _updateCoroutines) job.cancel()
-        for (job in _fixedUpdateCoroutines) job.cancel()
-        for (job in _lateUpdateCoroutines) job.cancel()
-        
-        _updateCoroutines.clear()
-        _fixedUpdateCoroutines.clear()
-        _lateUpdateCoroutines.clear()
+        for (behaviour in _behaviours.values.toList()) {
+            behaviour.onDestroyInternal()
+        }
         _behaviours.clear()
-        
         coroutineContext[Job]?.cancel()
+        _initialized = false
     }
-    
-    // Coroutine helpers for behaviours
-    fun startCoroutine(block: suspend CoroutineScope.() -> Unit): Job {
-        return launch { block() }
-    }
-    
-    fun startFixedCoroutine(block: suspend CoroutineScope.() -> Unit): Job {
-        return launch(Dispatchers.Default) { block() }
-    }
-    
-    fun waitForSeconds(seconds: Float): suspend CoroutineScope.() -> Unit = suspendCoroutine { cont ->
-        launch {
-            delay((seconds * 1000).toLong())
-            cont.resume(Unit)
-        }
-    }
-    
-    fun waitForFrames(frames: Int): suspend CoroutineScope.() -> Unit = suspendCoroutine { cont ->
-        launch {
-            repeat(frames) { yield() }
-            cont.resume(Unit)
-        }
-    }
-    
-    fun waitUntil(predicate: () -> Boolean): suspend CoroutineScope.() -> Unit = suspendCoroutine { cont ->
-        launch {
-            while (!predicate()) yield()
-            cont.resume(Unit)
-        }
-    }
-    
-    fun waitWhile(predicate: () -> Boolean): suspend CoroutineScope.() -> Unit = suspendCoroutine { cont ->
-        launch {
-            while (predicate()) yield()
-            cont.resume(Unit)
-        }
-    }
-    
-    // Tweening coroutines
+
+    // ------------------------------------------------------------------
+    // Coroutines
+    // ------------------------------------------------------------------
+
+    fun startCoroutine(block: suspend CoroutineScope.() -> Unit): Job = launch { block() }
+
+    fun startFixedCoroutine(block: suspend CoroutineScope.() -> Unit): Job =
+        launch(Dispatchers.Default) { block() }
+
+    // ------------------------------------------------------------------
+    // Tweens
+    // ------------------------------------------------------------------
+
     fun tweenFloat(
-        from: Float, to: Float, duration: Float,
+        from: Float,
+        to: Float,
+        duration: Float,
         easing: Easing = Easing.Linear,
         onUpdate: (Float) -> Unit
     ): Job = launch {
+        if (duration <= 0f) {
+            onUpdate(to)
+            return@launch
+        }
         var elapsed = 0f
         while (elapsed < duration) {
             val t = (elapsed / duration).coerceIn(0f, 1f)
-            val easedT = easing.apply(t)
-            val value = from + (to - from) * easedT
-            onUpdate(value)
-            elapsed += deltaTime
+            onUpdate(from + (to - from) * easing.apply(t))
             yield()
+            elapsed += Gdx.graphics.deltaTime
         }
         onUpdate(to)
     }
-    
+
     fun tweenVector2(
-        from: com.k2dengine.math.Vector2, to: com.k2dengine.math.Vector2, duration: Float,
+        from: Vector2,
+        to: Vector2,
+        duration: Float,
         easing: Easing = Easing.Linear,
-        onUpdate: (com.k2dengine.math.Vector2) -> Unit
+        onUpdate: (Vector2) -> Unit
     ): Job = launch {
-        var elapsed = 0f
-        while (elapsed < duration) {
-            val t = (elapsed / duration).coerceIn(0f, 1f)
-            val easedT = easing.apply(t)
-            val value = from.lerped(to, easedT)
-            onUpdate(value)
-            elapsed += deltaTime
-            yield()
-        }
-        onUpdate(to)
+        val start = from.copy()
+        val target = to.copy()
+        tweenFloat(0f, 1f, duration, easing) { t ->
+            onUpdate(Vector2(start.x + (target.x - start.x) * t, start.y + (target.y - start.y) * t))
+        }.join()
     }
-    
+
     fun tweenColor(
-        from: com.k2dengine.math.Color, to: com.k2dengine.math.Color, duration: Float,
+        from: Color,
+        to: Color,
+        duration: Float,
         easing: Easing = Easing.Linear,
-        onUpdate: (com.k2dengine.math.Color) -> Unit
+        onUpdate: (Color) -> Unit
     ): Job = launch {
-        var elapsed = 0f
-        while (elapsed < duration) {
-            val t = (elapsed / duration).coerceIn(0f, 1f)
-            val easedT = easing.apply(t)
-            val value = from.lerped(to, easedT)
-            onUpdate(value)
-            elapsed += deltaTime
-            yield()
-        }
-        onUpdate(to)
+        val start = Color(from.r, from.g, from.b, from.a)
+        val target = Color(to.r, to.g, to.b, to.a)
+        tweenFloat(0f, 1f, duration, easing) { t ->
+            onUpdate(
+                Color(
+                    start.r + (target.r - start.r) * t,
+                    start.g + (target.g - start.g) * t,
+                    start.b + (target.b - start.b) * t,
+                    start.a + (target.a - start.a) * t
+                )
+            )
+        }.join()
     }
 }
 
 /**
- * Base class for scripted behaviours.
- * Similar to MonoBehaviour in Unity but using Kotlin coroutines.
+ * Base class for scripted behaviours - the Kotlin-coroutine counterpart of a
+ * Unity `MonoBehaviour`.
  */
 abstract class Behaviour : Component() {
-    
-    // Coroutine management
+
+    /** Unique id used by [ScriptManager]. */
+    val behaviourId: String = java.util.UUID.randomUUID().toString()
+
     private val _coroutines = mutableListOf<Job>()
-    private var _enabled = true
-    
-    override var enabled: Boolean
-        get() = _enabled
-        set(value) {
-            if (_enabled != value) {
-                _enabled = value
-                if (value) onEnable() else onDisable()
-            }
-        }
-    
-    // Lifecycle - override these
-    protected open fun onAwake() {}
-    protected open fun onStart() {}
-    protected open fun onUpdate(deltaTime: Float) {}
-    protected open fun onFixedUpdate(fixedDeltaTime: Float) {}
-    protected open fun onLateUpdate(deltaTime: Float) {}
-    protected open fun onEnable() {}
-    protected open fun onDisable() {}
-    protected open fun onDestroy() {
+
+    // --------------------------------------------------------------
+    // Physics callbacks (invoked by the physics/scene layer)
+    // --------------------------------------------------------------
+
+    open fun onCollisionEnter(other: com.k2dengine.physics.Collider) {}
+    open fun onCollisionExit(other: com.k2dengine.physics.Collider) {}
+    open fun onTriggerEnter(other: com.k2dengine.physics.Collider) {}
+    open fun onTriggerExit(other: com.k2dengine.physics.Collider) {}
+
+    override fun onDestroy() {
+        super.onDestroy()
         stopAllCoroutines()
     }
-    protected open fun onCollisionEnter(other: com.k2dengine.physics.Collider) {}
-    protected open fun onCollisionExit(other: com.k2dengine.physics.Collider) {}
-    protected open fun onTriggerEnter(other: com.k2dengine.physics.Collider) {}
-    protected open fun onTriggerExit(other: com.k2dengine.physics.Collider) {}
-    
-    // Coroutine methods
-    protected fun startCoroutine(block: suspend CoroutineScope.() -> Unit): Job {
-        val job = Engine.instance?.scriptManager?.startCoroutine(block) ?: 
-            kotlinx.coroutines.GlobalScope.launch { block() }
+
+    internal fun onDestroyInternal() {
+        onDestroy()
+    }
+
+    // Called by ScriptManager
+    internal fun update(deltaTime: Float) = _update(deltaTime)
+    internal fun fixedUpdate(fixedDeltaTime: Float) = _fixedUpdate(fixedDeltaTime)
+    internal fun lateUpdate(deltaTime: Float) = _lateUpdate(deltaTime)
+
+    // --------------------------------------------------------------
+    // Coroutines
+    // --------------------------------------------------------------
+
+    fun startCoroutine(block: suspend CoroutineScope.() -> Unit): Job {
+        val job = launch { block() }
         _coroutines.add(job)
         job.invokeOnCompletion { _coroutines.remove(job) }
         return job
     }
-    
-    protected fun startFixedCoroutine(block: suspend CoroutineScope.() -> Unit): Job {
-        val job = Engine.instance?.scriptManager?.startFixedCoroutine(block) ?: 
-            kotlinx.coroutines.GlobalScope.launch(Dispatchers.Default) { block() }
+
+    fun startFixedCoroutine(block: suspend CoroutineScope.() -> Unit): Job {
+        val job = launch(Dispatchers.Default) { block() }
         _coroutines.add(job)
         job.invokeOnCompletion { _coroutines.remove(job) }
         return job
     }
-    
-    protected fun stopCoroutine(job: Job) {
+
+    fun stopCoroutine(job: Job) {
         job.cancel()
         _coroutines.remove(job)
     }
-    
-    protected fun stopAllCoroutines() {
-        for (job in _coroutines) job.cancel()
+
+    fun stopAllCoroutines() {
+        for (job in _coroutines.toList()) job.cancel()
         _coroutines.clear()
     }
-    
+
+    // --------------------------------------------------------------
     // Wait helpers
-    protected suspend fun waitForSeconds(seconds: Float) {
-        delay((seconds * 1000).toLong())
+    // --------------------------------------------------------------
+
+    suspend fun waitForSeconds(seconds: Float) {
+        delay((seconds * 1000f).toLong())
     }
-    
-    protected suspend fun waitForFrames(frames: Int) {
+
+    suspend fun waitForFrames(frames: Int) {
         repeat(frames) { yield() }
     }
-    
-    protected suspend fun waitUntil(predicate: () -> Boolean) {
+
+    suspend fun waitUntil(predicate: () -> Boolean) {
         while (!predicate()) yield()
     }
-    
-    protected suspend fun waitWhile(predicate: () -> Boolean) {
+
+    suspend fun waitWhile(predicate: () -> Boolean) {
         while (predicate()) yield()
     }
-    
-    protected suspend fun waitForEndOfFrame(): Unit = yield()
-    
-    protected suspend fun waitForFixedUpdate(): Unit = yield()
-    
-    // Tweening
-    protected fun tweenFloat(
-        from: Float, to: Float, duration: Float,
+
+    suspend fun waitForEndOfFrame(): Unit = yield()
+
+    suspend fun waitForFixedUpdate(): Unit = yield()
+
+    // --------------------------------------------------------------
+    // Tweens
+    // --------------------------------------------------------------
+
+    fun tweenFloat(
+        from: Float,
+        to: Float,
+        duration: Float,
         easing: Easing = Easing.Linear,
         onUpdate: (Float) -> Unit
-    ): Job = Engine.instance?.scriptManager?.tweenFloat(from, to, duration, easing, onUpdate) 
-        ?: kotlinx.coroutines.GlobalScope.launch { /* fallback */ }
-    
-    protected fun tweenVector2(
-        from: com.k2dengine.math.Vector2, to: com.k2dengine.math.Vector2, duration: Float,
-        easing: Easing = Easing.Linear,
-        onUpdate: (com.k2dengine.math.Vector2) -> Unit
-    ): Job = Engine.instance?.scriptManager?.tweenVector2(from, to, duration, easing, onUpdate)
-        ?: kotlinx.coroutines.GlobalScope.launch { /* fallback */ }
-    
-    protected fun tweenColor(
-        from: com.k2dengine.math.Color, to: com.k2dengine.math.Color, duration: Float,
-        easing: Easing = Easing.Linear,
-        onUpdate: (com.k2dengine.math.Color) -> Unit
-    ): Job = Engine.instance?.scriptManager?.tweenColor(from, to, duration, easing, onUpdate)
-        ?: kotlinx.coroutines.GlobalScope.launch { /* fallback */ }
-    
-    // Utility
-    protected fun findGameObject(name: String): GameObject? = GameObject.find(name)
-    protected fun findGameObjectsWithTag(tag: String): List<GameObject> = GameObject.findObjectsOfType<Component>().map { it.gameObject }.distinct()
-    
-    protected fun instantiate(prefab: GameObject, position: com.k2dengine.math.Vector2 = com.k2dengine.math.Vector2.ZERO): GameObject {
-        val go = GameObject(prefab.name)
-        go.transform.position.set(position)
-        // Copy components from prefab
-        for (comp in prefab.components) {
-            // TODO: Implement component copying
+    ): Job = startCoroutine {
+        if (duration <= 0f) {
+            onUpdate(to)
+            return@startCoroutine
         }
+        var elapsed = 0f
+        while (elapsed < duration) {
+            val t = (elapsed / duration).coerceIn(0f, 1f)
+            onUpdate(from + (to - from) * easing.apply(t))
+            yield()
+            elapsed += Gdx.graphics.deltaTime
+        }
+        onUpdate(to)
+    }
+
+    fun tweenVector2(
+        from: Vector2,
+        to: Vector2,
+        duration: Float,
+        easing: Easing = Easing.Linear,
+        onUpdate: (Vector2) -> Unit
+    ): Job {
+        val start = from.copy()
+        val target = to.copy()
+        return tweenFloat(0f, 1f, duration, easing) { t ->
+            onUpdate(Vector2(start.x + (target.x - start.x) * t, start.y + (target.y - start.y) * t))
+        }
+    }
+
+    fun tweenColor(
+        from: Color,
+        to: Color,
+        duration: Float,
+        easing: Easing = Easing.Linear,
+        onUpdate: (Color) -> Unit
+    ): Job {
+        val start = Color(from.r, from.g, from.b, from.a)
+        val target = Color(to.r, to.g, to.b, to.a)
+        return tweenFloat(0f, 1f, duration, easing) { t ->
+            onUpdate(
+                Color(
+                    start.r + (target.r - start.r) * t,
+                    start.g + (target.g - start.g) * t,
+                    start.b + (target.b - start.b) * t,
+                    start.a + (target.a - start.a) * t
+                )
+            )
+        }
+    }
+
+    // --------------------------------------------------------------
+    // Utility
+    // --------------------------------------------------------------
+
+    fun findGameObject(name: String): GameObject? = GameObject.find(name)
+
+    fun findGameObjectsWithTag(tag: String): List<GameObject> =
+        GameObject.findObjectsOfType<Component>()
+            .filter { it.gameObject.tag == tag }
+            .map { it.gameObject }
+            .distinct()
+
+    fun instantiate(prefab: GameObject, position: Vector2 = Vector2.ZERO): GameObject {
+        val go = GameObject(prefab.name, prefab.tag, prefab.layer)
+        go.transform.position.set(position)
         return go
     }
-    
-    protected fun destroy(obj: GameObject, delay: Float = 0f) {
+
+    fun destroy(obj: GameObject, delay: Float = 0f) {
         if (delay > 0f) {
-            startCoroutine { waitForSeconds(delay); obj.destroy() }
+            startCoroutine {
+                waitForSeconds(delay)
+                obj.destroy()
+            }
         } else {
             obj.destroy()
         }
     }
-    
-    protected fun destroyComponent(comp: Component, delay: Float = 0f) {
+
+    fun destroyComponent(comp: Component, delay: Float = 0f) {
         if (delay > 0f) {
-            startCoroutine { waitForSeconds(delay); comp.gameObject.removeComponent(comp::class.java) }
+            startCoroutine {
+                waitForSeconds(delay)
+                comp.gameObject.removeComponent(comp)
+            }
         } else {
-            comp.gameObject.removeComponent(comp::class.java)
+            comp.gameObject.removeComponent(comp)
         }
     }
-    
-    // Input shortcuts
-    protected val input: com.k2dengine.input.InputManager get() = Engine.instance!!.inputManager
-    protected val physics: com.k2dengine.physics.PhysicsManager get() = Engine.instance!!.physicsManager!!
-    protected val audio: com.k2dengine.audio.AudioManager get() = Engine.instance!!.audioManager
-    protected val assets: com.k2dengine.assets.AssetManager get() = Engine.instance!!.assetManager
-    
-    // Time shortcuts
-    protected val time: Float get() = Engine.instance!!.scriptManager.time.toFloat()
-    protected val deltaTime: Float get() = Engine.instance!!.scriptManager.deltaTime
-    protected val fixedDeltaTime: Float get() = SceneManager.currentScene?.fixedDeltaTime ?: (1f / 60f)
+
+    // --------------------------------------------------------------
+    // Shortcuts
+    // --------------------------------------------------------------
+
+    val input: com.k2dengine.input.InputManager get() = Engine.instance!!.inputManager
+    val physics: com.k2dengine.physics.PhysicsManager get() = Engine.instance!!.physicsManager!!
+    val audio: com.k2dengine.audio.AudioManager get() = Engine.instance!!.audioManager
+    val assets: com.k2dengine.assets.AssetManager get() = Engine.instance!!.assetManager
+
+    val time: Float get() = Engine.instance!!.scriptManager.time.toFloat() / 1000f
+    val frameDeltaTime: Float get() = Engine.instance!!.scriptManager.deltaTime
+    val fixedDeltaTime: Float get() = SceneManager.currentScene?.fixedDeltaTime ?: (1f / 60f)
 }
 
 /**
@@ -293,35 +362,73 @@ abstract class Behaviour : Component() {
  */
 sealed class Easing {
     abstract fun apply(t: Float): Float
-    
+
     object Linear : Easing() { override fun apply(t: Float) = t }
     object EaseInQuad : Easing() { override fun apply(t: Float) = t * t }
     object EaseOutQuad : Easing() { override fun apply(t: Float) = 1f - (1f - t) * (1f - t) }
-    object EaseInOutQuad : Easing() { override fun apply(t: Float) = if (t < 0.5f) 2f * t * t else 1f - (-2f * t + 2f).pow(2) / 2f }
+    object EaseInOutQuad : Easing() {
+        override fun apply(t: Float) =
+            if (t < 0.5f) 2f * t * t else 1f - (-2f * t + 2f).pow(2) / 2f
+    }
     object EaseInCubic : Easing() { override fun apply(t: Float) = t * t * t }
     object EaseOutCubic : Easing() { override fun apply(t: Float) = 1f - (1f - t).pow(3) }
-    object EaseInOutCubic : Easing() { override fun apply(t: Float) = if (t < 0.5f) 4f * t * t * t else 1f - (-2f * t + 2f).pow(3) / 2f }
+    object EaseInOutCubic : Easing() {
+        override fun apply(t: Float) =
+            if (t < 0.5f) 4f * t * t * t else 1f - (-2f * t + 2f).pow(3) / 2f
+    }
     object EaseInQuart : Easing() { override fun apply(t: Float) = t * t * t * t }
     object EaseOutQuart : Easing() { override fun apply(t: Float) = 1f - (1f - t).pow(4) }
-    object EaseInOutQuart : Easing() { override fun apply(t: Float) = if (t < 0.5f) 8f * t * t * t * t else 1f - (-2f * t + 2f).pow(4) / 2f }
-    object EaseInSine : Easing() { override fun apply(t: Float) = 1f - cos(t * PI / 2f) }
-    object EaseOutSine : Easing() { override fun apply(t: Float) = sin(t * PI / 2f) }
-    object EaseInOutSine : Easing() { override fun apply(t: Float) = -(cos(PI * t) - 1f) / 2f }
-    object EaseInExpo : Easing() { override fun apply(t: Float) = if (t == 0f) 0f else 2f.pow(10f * (t - 1f)) }
-    object EaseOutExpo : Easing() { override fun apply(t: Float) = if (t == 1f) 1f else 1f - 2f.pow(-10f * t) }
-    object EaseInOutExpo : Easing() { override fun apply(t: Float) = when {
-        t == 0f -> 0f
-        t == 1f -> 1f
-        t < 0.5f -> 2f.pow(20f * t - 10f) / 2f
-        else -> (2f - 2f.pow(-20f * t + 10f)) / 2f
-    } }
-    object EaseInCirc : Easing() { override fun apply(t: Float) = 1f - sqrt(1f - t * t) }
-    object EaseOutCirc : Easing() { override fun apply(t: Float) = sqrt(1f - (t - 1f).pow(2)) }
-    object EaseInOutCirc : Easing() { override fun apply(t: Float) = if (t < 0.5f) (1f - sqrt(1f - (2f * t).pow(2))) / 2f else (sqrt(1f - (-2f * t + 2f).pow(2)) + 1f) / 2f }
-    object EaseInBack : Easing() { override fun apply(t: Float) = 2.70158f * t * t * t - 1.70158f * t * t }
-    object EaseOutBack : Easing() { override fun apply(t: Float) = 1f + 2.70158f * (t - 1f).pow(3) + 1.70158f * (t - 1f).pow(2) }
-    object EaseInOutBack : Easing() { override fun apply(t: Float) = if (t < 0.5f) (2f * t).pow(2) * (3.5949095f * 2f * t - 2.5949095f) / 2f else (2f * t - 2f).pow(2) * (3.5949095f * (2f * t - 2f) + 2.5949095f) / 2f + 1f }
-    object EaseOutBounce : Easing() { 
+    object EaseInOutQuart : Easing() {
+        override fun apply(t: Float) =
+            if (t < 0.5f) 8f * t * t * t * t else 1f - (-2f * t + 2f).pow(4) / 2f
+    }
+    object EaseInSine : Easing() { override fun apply(t: Float) = 1f - cos(t * PI.toFloat() / 2f) }
+    object EaseOutSine : Easing() { override fun apply(t: Float) = sin(t * PI.toFloat() / 2f) }
+    object EaseInOutSine : Easing() {
+        override fun apply(t: Float) = -(cos(PI.toFloat() * t) - 1f) / 2f
+    }
+    object EaseInExpo : Easing() {
+        override fun apply(t: Float) = if (t == 0f) 0f else 2f.pow(10f * (t - 1f))
+    }
+    object EaseOutExpo : Easing() {
+        override fun apply(t: Float) = if (t == 1f) 1f else 1f - 2f.pow(-10f * t)
+    }
+    object EaseInOutExpo : Easing() {
+        override fun apply(t: Float) = when {
+            t == 0f -> 0f
+            t == 1f -> 1f
+            t < 0.5f -> 2f.pow(20f * t - 10f) / 2f
+            else -> (2f - 2f.pow(-20f * t + 10f)) / 2f
+        }
+    }
+    object EaseInCirc : Easing() {
+        override fun apply(t: Float) = 1f - sqrt((1f - t * t).coerceAtLeast(0f))
+    }
+    object EaseOutCirc : Easing() {
+        override fun apply(t: Float) = sqrt((1f - (t - 1f).pow(2)).coerceAtLeast(0f))
+    }
+    object EaseInOutCirc : Easing() {
+        override fun apply(t: Float) = if (t < 0.5f) {
+            (1f - sqrt((1f - (2f * t).pow(2)).coerceAtLeast(0f))) / 2f
+        } else {
+            (sqrt((1f - (-2f * t + 2f).pow(2)).coerceAtLeast(0f)) + 1f) / 2f
+        }
+    }
+    object EaseInBack : Easing() {
+        override fun apply(t: Float) = 2.70158f * t * t * t - 1.70158f * t * t
+    }
+    object EaseOutBack : Easing() {
+        override fun apply(t: Float) =
+            1f + 2.70158f * (t - 1f).pow(3) + 1.70158f * (t - 1f).pow(2)
+    }
+    object EaseInOutBack : Easing() {
+        override fun apply(t: Float) = if (t < 0.5f) {
+            (2f * t).pow(2) * (3.5949095f * 2f * t - 2.5949095f) / 2f
+        } else {
+            (2f * t - 2f).pow(2) * (3.5949095f * (2f * t - 2f) + 2.5949095f) / 2f + 1f
+        }
+    }
+    object EaseOutBounce : Easing() {
         override fun apply(t: Float) = when {
             t < 1f / 2.75f -> 7.5625f * t * t
             t < 2f / 2.75f -> 7.5625f * (t - 1.5f / 2.75f) * (t - 1.5f / 2.75f) + 0.75f
@@ -329,22 +436,35 @@ sealed class Easing {
             else -> 7.5625f * (t - 2.625f / 2.75f) * (t - 2.625f / 2.75f) + 0.984375f
         }
     }
-    object EaseInBounce : Easing() { override fun apply(t: Float) = 1f - EaseOutBounce.apply(1f - t) }
-    object EaseInOutBounce : Easing() { override fun apply(t: Float) = if (t < 0.5f) EaseInBounce.apply(2f * t) / 2f else EaseOutBounce.apply(2f * t - 1f) / 2f + 0.5f }
-    object EaseOutElastic : Easing() { 
+    object EaseInBounce : Easing() {
+        override fun apply(t: Float) = 1f - EaseOutBounce.apply(1f - t)
+    }
+    object EaseInOutBounce : Easing() {
+        override fun apply(t: Float) =
+            if (t < 0.5f) EaseInBounce.apply(2f * t) / 2f
+            else EaseOutBounce.apply(2f * t - 1f) / 2f + 0.5f
+    }
+    object EaseOutElastic : Easing() {
         override fun apply(t: Float) = when {
             t == 0f -> 0f
             t == 1f -> 1f
-            else -> 2f.pow(-10f * t) * sin((t * 10f - 0.75f) * 2f * PI / 0.75f) + 1f
+            else -> 2f.pow(-10f * t) * sin((t * 10f - 0.75f) * 2f * PI.toFloat() / 0.75f) + 1f
         }
     }
-    object EaseInElastic : Easing() { override fun apply(t: Float) = 1f - EaseOutElastic.apply(1f - t) }
-    object EaseInOutElastic : Easing() { override fun apply(t: Float) = if (t < 0.5f) EaseInElastic.apply(2f * t) / 2f else EaseOutElastic.apply(2f * t - 1f) / 2f + 0.5f }
+    object EaseInElastic : Easing() {
+        override fun apply(t: Float) = 1f - EaseOutElastic.apply(1f - t)
+    }
+    object EaseInOutElastic : Easing() {
+        override fun apply(t: Float) =
+            if (t < 0.5f) EaseInElastic.apply(2f * t) / 2f
+            else EaseOutElastic.apply(2f * t - 1f) / 2f + 0.5f
+    }
 }
 
-/**
- * Coroutine extensions for game logic.
- */
+// ----------------------------------------------------------------------
+// Coroutine helpers
+// ----------------------------------------------------------------------
+
 suspend fun CoroutineScope.sequence(vararg actions: suspend () -> Unit) {
     for (action in actions) action()
 }
@@ -355,11 +475,15 @@ suspend fun CoroutineScope.parallel(vararg actions: suspend () -> Unit) = corout
 
 suspend fun CoroutineScope.race(vararg actions: suspend () -> Unit) = coroutineScope {
     val deferred = actions.map { async { it() } }
-    val result = select<Unit> { deferred.map { it.onCompletion { } }.toTypedArray() }
-    for (d in deferred) if (!d.isCompleted) d.cancel()
+    try {
+        select<Unit> { deferred.forEach { d -> d.onAwait { } } }
+    } catch (_: CancellationException) {
+        // ignore
+    }
+    deferred.forEach { if (!it.isCompleted) it.cancel() }
 }
 
-suspend fun CoroutineScope.repeat(times: Int, action: suspend (Int) -> Unit) {
+suspend fun CoroutineScope.repeatTimes(times: Int, action: suspend (Int) -> Unit) {
     for (i in 0 until times) action(i)
 }
 
@@ -375,62 +499,50 @@ suspend fun CoroutineScope.whileTrue(predicate: () -> Boolean, action: suspend (
  * Example behaviour demonstrating the scripting system.
  */
 class ExampleBehaviour : Behaviour() {
-    
+
     private var _moveSpeed = 5f
     private var _rotateSpeed = 90f
-    
+
     override fun onStart() {
-        // Start a coroutine that moves the object
         startCoroutine {
             while (isActive) {
-                // Move in a circle
                 val radius = 3f
-                val angle = time * _rotateSpeed * PI / 180f
+                val angle = time * _rotateSpeed * PI.toFloat() / 180f
                 transform.position.x = cos(angle) * radius
                 transform.position.y = sin(angle) * radius
                 waitForEndOfFrame()
             }
         }
-        
-        // Another coroutine for color pulsing
+
         startCoroutine {
             val spriteRenderer = getComponent<com.k2dengine.rendering.SpriteRenderer>()
             while (isActive) {
-                // Pulse color
-                tweenColor(
-                    com.k2dengine.math.Color.WHITE,
-                    com.k2dengine.math.Color.RED,
-                    1f,
-                    Easing.EaseInOutSine
-                ) { color -> spriteRenderer.color = color }
+                tweenColor(Color.WHITE, Color.RED, 1f, Easing.EaseInOutSine) { color ->
+                    spriteRenderer?.color = color
+                }
                 waitForSeconds(1f)
-                tweenColor(
-                    com.k2dengine.math.Color.RED,
-                    com.k2dengine.math.Color.WHITE,
-                    1f,
-                    Easing.EaseInOutSine
-                ) { color -> spriteRenderer.color = color }
+                tweenColor(Color.RED, Color.WHITE, 1f, Easing.EaseInOutSine) { color ->
+                    spriteRenderer?.color = color
+                }
                 waitForSeconds(1f)
             }
         }
     }
-    
+
     override fun onUpdate(deltaTime: Float) {
-        // Handle input
         if (input.isKeyPressed(com.k2dengine.input.Keys.SPACE)) {
             transform.position.y += _moveSpeed * deltaTime
         }
     }
-    
+
     override fun onCollisionEnter(other: com.k2dengine.physics.Collider) {
-        // Bounce
         startCoroutine {
             tweenVector2(
                 transform.position,
-                transform.position + com.k2dengine.math.Vector2.UP * 2f,
+                transform.position + Vector2.UP * 2f,
                 0.2f,
                 Easing.EaseOutQuad
-            ) { pos -> transform.position = pos }
+            ) { pos -> transform.position.set(pos) }
         }
     }
 }

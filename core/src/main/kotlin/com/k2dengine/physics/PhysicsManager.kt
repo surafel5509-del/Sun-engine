@@ -558,12 +558,12 @@ class DistanceJoint : Joint() {
         val bodyB = connectedBody?.body
         require(bodyA != null && bodyB != null) { "Both bodies required" }
         
-        val def = com.badlogic.gdx.physics.box2d.DistanceJointDef().apply {
+        val def = com.badlogic.gdx.physics.box2d.joints.DistanceJointDef().apply {
             initialize(bodyA, bodyB, anchorA.toGdx(), anchorB.toGdx())
-            this.length = length
-            this.frequencyHz = frequency
-            this.dampingRatio = dampingRatio
-            this.collideConnected = collideConnected
+            this.length = this@DistanceJoint.length
+            this.frequencyHz = this@DistanceJoint.frequency
+            this.dampingRatio = this@DistanceJoint.dampingRatio
+            this.collideConnected = this@Joint.collideConnected
         }
         _joint = PhysicsManager().world.createJoint(def)
     }
@@ -583,15 +583,15 @@ class RevoluteJoint : Joint() {
         val bodyB = connectedBody?.body
         require(bodyA != null && bodyB != null) { "Both bodies required" }
         
-        val def = com.badlogic.gdx.physics.box2d.RevoluteJointDef().apply {
+        val def = com.badlogic.gdx.physics.box2d.joints.RevoluteJointDef().apply {
             initialize(bodyA, bodyB, anchor.toGdx())
-            this.enableMotor = motorEnabled
-            this.motorSpeed = motorSpeed
-            this.maxMotorTorque = maxMotorTorque
-            this.enableLimit = limitEnabled
-            this.lowerAngle = lowerAngle
-            this.upperAngle = upperAngle
-            this.collideConnected = collideConnected
+            this.enableMotor = this@RevoluteJoint.motorEnabled
+            this.motorSpeed = this@RevoluteJoint.motorSpeed
+            this.maxMotorTorque = this@RevoluteJoint.maxMotorTorque
+            this.enableLimit = this@RevoluteJoint.limitEnabled
+            this.lowerAngle = this@RevoluteJoint.lowerAngle
+            this.upperAngle = this@RevoluteJoint.upperAngle
+            this.collideConnected = this@Joint.collideConnected
         }
         _joint = PhysicsManager().world.createJoint(def)
     }
@@ -612,15 +612,15 @@ class PrismaticJoint : Joint() {
         val bodyB = connectedBody?.body
         require(bodyA != null && bodyB != null) { "Both bodies required" }
         
-        val def = com.badlogic.gdx.physics.box2d.PrismaticJointDef().apply {
+        val def = com.badlogic.gdx.physics.box2d.joints.PrismaticJointDef().apply {
             initialize(bodyA, bodyB, anchor.toGdx(), axis.toGdx())
-            this.enableMotor = motorEnabled
-            this.motorSpeed = motorSpeed
-            this.maxMotorForce = maxMotorForce
-            this.enableLimit = limitEnabled
-            this.lowerTranslation = lowerTranslation
-            this.upperTranslation = upperTranslation
-            this.collideConnected = collideConnected
+            this.enableMotor = this@PrismaticJoint.motorEnabled
+            this.motorSpeed = this@PrismaticJoint.motorSpeed
+            this.maxMotorForce = this@PrismaticJoint.maxMotorForce
+            this.enableLimit = this@PrismaticJoint.limitEnabled
+            this.lowerTranslation = this@PrismaticJoint.lowerTranslation
+            this.upperTranslation = this@PrismaticJoint.upperTranslation
+            this.collideConnected = this@Joint.collideConnected
         }
         _joint = PhysicsManager().world.createJoint(def)
     }

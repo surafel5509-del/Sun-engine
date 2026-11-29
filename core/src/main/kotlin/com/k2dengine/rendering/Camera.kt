@@ -5,8 +5,6 @@ import com.badlogic.gdx.math.Vector3 as GdxVector3
 import com.k2dengine.math.Matrix3
 import com.k2dengine.math.Rect
 import com.k2dengine.math.Vector2
-import com.k2dengine.math.Vector2.UP
-import com.k2dengine.math.Vector2.ZERO
 import com.k2dengine.core.Engine
 
 /**
@@ -23,7 +21,7 @@ class Camera(
     private var _targetZoom = 1f
     private var _zoomSpeed = 5f
     
-    var position: Vector2 = ZERO
+    var position: Vector2 = Vector2(0f, 0f)
         set(value) {
             field = value
             _gdxCamera.position.set(value.x, value.y, 0f)
@@ -42,7 +40,7 @@ class Camera(
             _gdxCamera.zoom = _zoom
         }
     
-    val targetZoom: Float
+    var targetZoom: Float
         get() = _targetZoom
         set(value) {
             _targetZoom = value.coerceIn(0.01f, 100f)
@@ -114,7 +112,7 @@ class Camera(
     
     // Camera movement
     fun move(delta: Vector2): Camera {
-        position += delta
+        position = position + delta
         return this
     }
     
