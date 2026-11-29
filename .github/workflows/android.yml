@@ -364,40 +364,57 @@ jobs:
           script: |
             set -uo pipefail
             mkdir -p smoke
+            exec > >(tee smoke/trace.log) 2>&1
 
-            echo "::group::install"
-            adb install -r dist/*-debug.apk
-            echo "::endgroup::"
+            run() { echo; echo "### $*"; "$@" 2>&1 || echo "(exit: $?)"; }
 
-            adb logcat -c
-            adb shell am start -W -n com.k2dengine.game/com.k2dengine.android.K2DAndroidLauncher \
-              | tee smoke/am-start.txt
+            echo "== files =="
+            ls -l dist || true
 
-            sleep 25
+            echo "== install =="
+            run adb install -r -t dist/*-debug.apk
 
-            echo "::group::process state"
-            PID=$(adb shell pidof com.k2dengine.game | tr -d '\r')
-            echo "$PID" > smoke/pid.txt
-            echo "pid=${PID:-<none>}"
-            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" \
-              > smoke/activity.txt 2>/dev/null || true
-            cat smoke/activity.txt || true
-            echo "::endgroup::"
+            echo "== installed packages =="
+            adb shell pm list packages | grep -i k2d || echo "(package not installed)"
 
+            adb logcat -c || true
+            adb logcat -b crash -c || true
+
+            echo "== launch =="
+            run adb shell am start -W -n com.k2dengine.game/com.k2dengine.android.K2DAndroidLauncher
+
+            sleep 20
+
+            echo "== process state =="
+            adb shell pidof com.k2dengine.game | tr -d '\r' | tee smoke/pid.txt
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee smoke/activity.txt || true
+
+            echo "== screenshot =="
             adb shell screencap -p /sdcard/shot.png || true
-            adb pull /sdcard/shot.png smoke/shot.png >/dev/null 2>&1 || true
-            adb logcat -d > smoke/logcat.txt || true
-            grep -A40 "FATAL EXCEPTION" smoke/logcat.txt > smoke/crash.txt 2>/dev/null || true
-            grep "K2DEngine" smoke/logcat.txt | tail -20 > smoke/engine.txt 2>/dev/null || true
+            adb pull /sdcard/shot.png smoke/shot.png || true
+            if [ -f smoke/shot.png ]; then
+              python3 tools/ci/analyze_screenshot.py smoke/shot.png | tee smoke/screenshot.txt || true
+            fi
 
-            echo "::group::engine log"
-            cat smoke/engine.txt || true
-            echo "::endgroup::"
+            echo "== logcat (full) =="
+            adb logcat -d -v threadtime > smoke/logcat.txt || true
+            wc -l smoke/logcat.txt || true
+
+            echo "== crash buffer =="
+            adb logcat -b crash -d -v threadtime > smoke/crash-buffer.txt || true
+            wc -l smoke/crash-buffer.txt || true
+
+            grep -i -E "k2dengine|AndroidRuntime|libgdx|gdx" smoke/logcat.txt > smoke/engine.txt || true
+            grep -A60 "FATAL EXCEPTION" smoke/logcat.txt smoke/crash-buffer.txt > smoke/crash.txt || true
+            echo "--- engine lines ---"
+            head -80 smoke/engine.txt || true
+            echo "--- crash ---"
+            head -60 smoke/crash.txt || true
 
             FAILED=0
+            PID=$(tr -d '[:space:]' < smoke/pid.txt || true)
             if [ -s smoke/crash.txt ]; then
               echo "::error::The app crashed on launch"
-              cat smoke/crash.txt
               FAILED=1
             fi
             if [ -z "${PID:-}" ]; then
@@ -412,21 +429,16 @@ jobs:
               echo "::error::No frames rendered (render loop stalled)"
               FAILED=1
             fi
-
-            echo "::group::screenshot"
-            if [ -f smoke/shot.png ]; then
-              python3 tools/ci/analyze_screenshot.py smoke/shot.png || FAILED=1
-            else
-              echo "::error::Could not capture a screenshot"
+            if [ ! -f smoke/shot.png ] || ! python3 tools/ci/analyze_screenshot.py smoke/shot.png > /dev/null; then
+              echo "::error::Screen looks blank"
               FAILED=1
             fi
-            echo "::endgroup::"
 
             {
               echo "### Emulator smoke test"
               echo ""
-              echo '```'
-              cat smoke/engine.txt 2>/dev/null || true
+              echo '```text'
+              cat smoke/engine.txt 2>/dev/null | head -60 || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
 
@@ -451,25 +463,36 @@ jobs:
             echo ""
             echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo ""
-            if [ -s smoke/crash.txt ]; then
-              echo '**Crash logcat:**'
-              echo ""
-              echo '```text'
-              head -c 60000 smoke/crash.txt
-              echo '```'
-            else
-              echo '**Engine log:**'
-              echo ""
-              echo '```text'
-              head -c 20000 smoke/engine.txt 2>/dev/null || true
-              echo '```'
-              echo ""
-              echo '**Launch output:**'
-              echo ""
-              echo '```text'
-              head -c 20000 smoke/am-start.txt 2>/dev/null || true
-              echo '```'
-            fi
-          } > smoke-comment.md || true
-          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
-            -F body=@smoke-comment.md > /dev/null || true
+            echo "**Screenshot analysis:**"
+            echo ""
+            echo '```text'
+            head -c 2000 smoke/screenshot.txt 2>/dev/null || echo "(no screenshot)"
+            echo '```'
+            echo ""
+            echo "**Crash / engine logcat:**"
+            echo ""
+            echo '```text'
+            head -c 30000 smoke/crash.txt 2>/dev/null || true
+            head -c 30000 smoke/engine.txt 2>/dev/null || true
+            echo '```'
+            echo ""
+            echo "**Script trace:**"
+            echo ""
+            echo '```text'
+            head -c 40000 smoke/trace.log 2>/dev/null || echo "(no trace)"
+            echo '```'
+          } > smoke-comment.md
+          # split into <64k commit comments
+          python3 - <<'PYEOF'
+          import os, re
+          body = open("smoke-comment.md", encoding="utf-8", errors="replace").read()
+          limit = 60000
+          parts = [body[i:i+limit] for i in range(0, len(body), limit)] or [""]
+          for i, chunk in enumerate(parts):
+              with open(f"smoke-part-{i+1}.md", "w", encoding="utf-8") as fh:
+                  fh.write(chunk if len(parts) == 1 else f"**part {i+1}/{len(parts)}**\n\n" + chunk)
+          PYEOF
+          for part in smoke-part-*.md; do
+            gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+              -F body=@"$part" > /dev/null || true
+          done
