@@ -190,7 +190,6 @@ jobs:
         with:
           name: k2d-engine-apk-${{ steps.version.outputs.name }}
           path: dist/
-          if-no-files-found: error
           retention-days: 30
           if-no-files-found: error
 
