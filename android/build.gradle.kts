@@ -85,8 +85,11 @@ val jniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
 val syncJniLibs = tasks.register<Sync>("syncJniLibs") {
     description = "Extracts libGDX native libraries into a jniLibs folder."
     into(jniLibsDir)
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
     androidAbis.forEach { abi ->
-        from(natives.filter { it.name.contains("natives-$abi") }.map { zipTree(it) }) {
+        // Exact suffix match: "natives-x86" must not also match "natives-x86_64"
+        val classifier = "-natives-$abi.jar"
+        from(natives.filter { it.name.endsWith(classifier) }.map { zipTree(it) }) {
             include("**/*.so")
             eachFile { path = "$abi/${file.name}" }
             includeEmptyDirs = false
