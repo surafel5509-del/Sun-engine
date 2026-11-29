@@ -182,6 +182,24 @@ jobs:
           done
           echo "Posted $TOTAL diagnostics in $((i-1)) comment(s)."
 
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          VERSION="${{ steps.version.outputs.name }}"
+          shopt -s nullglob
+          for f in android/build/outputs/apk/debug/*.apk; do
+            cp "$f" "dist/K2DEngine-${VERSION}-debug.apk"
+          done
+          for f in android/build/outputs/apk/release/*.apk; do
+            cp "$f" "dist/K2DEngine-${VERSION}-release.apk"
+          done
+          for f in android/build/outputs/bundle/release/*.aab; do
+            cp "$f" "dist/K2DEngine-${VERSION}-release.aab"
+          done
+          ls -lh dist
+          compgen -G "dist/*" > /dev/null || { echo "No build outputs found!"; exit 1; }
+
       - name: List artifacts
         run: ls -lh dist
 
