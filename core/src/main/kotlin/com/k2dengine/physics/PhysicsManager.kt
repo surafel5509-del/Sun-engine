@@ -50,10 +50,6 @@ class PhysicsManager {
             field = value
             _world?.gravity = Vector2(value.x * METERS_PER_PIXEL, value.y * METERS_PER_PIXEL)
         }
-        set(value) {
-            field = value
-            _world?.gravity = value.toGdx()
-        }
 
     var velocityIterations = 8
     var positionIterations = 3
@@ -438,12 +434,8 @@ class RigidBody : Component() {
         set(value) { field = value; _body?.setAwake(value) }
 
     private fun rebuildFixtures() {
-        val physics = PhysicsManager.current ?: return
-        val body = _body ?: return
-        for (fixture in _fixtures) body.destroyFixture(fixture)
-        _fixtures.clear()
         for (collider in gameObject.componentList.filterIsInstance<Collider>()) {
-            if (collider.fixtures.isEmpty()) collider.attach(physics)
+            collider.rebuild()
         }
     }
 
