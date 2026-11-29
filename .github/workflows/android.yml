@@ -451,23 +451,42 @@ jobs:
 
           echo "== install =="
           adb install -r -t dist/*-debug.apk || echo "(install failed: $?)"
-          adb shell pm list packages | grep -i k2d || echo "(package not installed)"
-          adb shell dumpsys package com.k2dengine.game | grep -E "versionName|primaryCpuAbi" || true
+          adb shell input keyevent KEYCODE_WAKEUP || true
+          adb shell wm dismiss-keyguard || true
+
+          PKG=$(adb shell pm list packages | sed 's/^package://' | tr -d '\r' \
+                | grep -E '^com\.k2dengine\.game(\.debug)?$' | head -1)
+          [ -n "$PKG" ] || PKG=com.k2dengine.game
+          echo "$PKG" > smoke/package.txt
+          echo "package=$PKG"
+          adb shell dumpsys package "$PKG" | grep -E "versionName|primaryCpuAbi" || true
 
           adb logcat -c || true
           adb logcat -b crash -c || true
 
           echo "== launch =="
-          adb shell am start -W -n com.k2dengine.game/com.k2dengine.android.K2DAndroidLauncher
+          COMPONENT=$(adb shell cmd package resolve-activity --brief "$PKG" 2>/dev/null \
+                      | tr -d '\r' | tail -1)
+          echo "component=$COMPONENT"
+          adb shell am start -W -n "$COMPONENT"
 
-          sleep 25
-
-          echo "== process =="
-          adb shell pidof com.k2dengine.game | tr -d '\r' > smoke/pid.txt || true
-          cat smoke/pid.txt
+          echo "== wait for foreground (up to 30s) =="
+          FOREGROUND=0
+          for i in $(seq 1 15); do
+            if adb shell dumpsys activity activities 2>/dev/null | grep -q "$PKG"; then
+              FOREGROUND=1; break
+            fi
+            sleep 2
+          done
+          echo "foreground=$FOREGROUND"
           adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" \
             > smoke/activity.txt 2>/dev/null || true
           cat smoke/activity.txt || true
+          sleep 15
+
+          echo "== process =="
+          adb shell pidof "$PKG" | tr -d '\r' > smoke/pid.txt || true
+          cat smoke/pid.txt
 
           echo "== screenshot =="
           adb shell screencap -p /sdcard/shot.png || true
@@ -494,10 +513,13 @@ jobs:
           PID=$(tr -d '[:space:]' < smoke/pid.txt || true)
           [ -s smoke/crash.txt ] && { echo "::error::The app crashed on launch"; FAILED=1; }
           [ -n "${PID:-}" ] || { echo "::error::App process not running"; FAILED=1; }
+          [ "$FOREGROUND" = "1" ] || { echo "::error::App is not in the foreground"; FAILED=1; }
           grep -q "Engine created" smoke/engine.txt || { echo "::error::Engine never started"; FAILED=1; }
           grep -q "fps=" smoke/engine.txt || { echo "::error::No frames rendered"; FAILED=1; }
-          python3 tools/ci/analyze_screenshot.py smoke/shot.png > /dev/null 2>&1 \
-            || { echo "::error::Screen is blank"; FAILED=1; }
+          if [ "$FOREGROUND" = "1" ]; then
+            python3 tools/ci/analyze_screenshot.py smoke/shot.png > /dev/null 2>&1 \
+              || { echo "::error::Screen is blank"; FAILED=1; }
+          fi
 
           {
             echo "### Emulator smoke test"
