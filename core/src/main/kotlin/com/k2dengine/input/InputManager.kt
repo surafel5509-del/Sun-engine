@@ -3,8 +3,6 @@ package com.k2dengine.input
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputProcessor
-import com.badlogic.gdx.controllers.Controller
-import com.badlogic.gdx.controllers.Controllers
 import com.badlogic.gdx.math.Vector2
 import com.k2dengine.math.Vector2 as K2DVector2
 import kotlin.math.abs
@@ -173,12 +171,16 @@ class InputManager : InputProcessor {
     // Gamepads
     // ------------------------------------------------------------------
 
+    /**
+     * Registers a gamepad slot. Physical controller support lives in the
+     * `gdx-controllers` extension; this manager exposes the state that such an
+     * extension (or a custom driver) feeds in.
+     */
+    fun registerGamepad(index: Int): GamepadState =
+        _gamepads.getOrPut(index) { GamepadState(index) }
+
     fun pollGamepads() {
-        val controllers = runCatching { Controllers.getControllers() }.getOrNull() ?: return
-        _gamepads.clear()
-        for ((index, controller) in controllers.withIndex()) {
-            _gamepads[index] = GamepadState(index, controller).also { it.connected = true }
-        }
+        // Nothing to poll without a controller backend.
     }
 
     fun getGamepad(index: Int): GamepadState? = _gamepads[index]
@@ -187,10 +189,9 @@ class InputManager : InputProcessor {
 
     fun isGamepadConnected(index: Int): Boolean = _gamepads[index]?.connected == true
 
+    /** Rumble hint for a connected gamepad (no-op without a controller backend). */
     fun vibrate(gamepadIndex: Int, duration: Float, strength: Float = 1f) {
-        _gamepads[gamepadIndex]?.let { pad ->
-            runCatching { pad.controller?.startVibration((duration * 1000).toInt(), strength) }
-        }
+        _gamepads[gamepadIndex]?.vibration = duration to strength
     }
 
     // ------------------------------------------------------------------
@@ -318,13 +319,19 @@ class TouchState(val pointer: Int = 0) {
 /**
  * State of a connected gamepad.
  */
-class GamepadState(
-    val index: Int,
-    val controller: Controller?
-) {
-    var connected = false
+class GamepadState(val index: Int) {
+    var connected = true
+    var vibration: Pair<Float, Float>? = null
     val buttonStates = mutableMapOf<Int, Boolean>()
     val axisValues = mutableMapOf<Int, Float>()
+
+    fun setButton(button: Int, pressed: Boolean) {
+        buttonStates[button] = pressed
+    }
+
+    fun setAxis(axis: Int, value: Float) {
+        axisValues[axis] = value
+    }
 
     fun isButtonPressed(button: Int): Boolean = buttonStates[button] == true
 

@@ -69,9 +69,9 @@ data class Color(
     constructor(gdx: GdxColor) : this(gdx.r, gdx.g, gdx.b, gdx.a)
     constructor(hex: String) : this(fromHex(hex))
     constructor(rgb: Int, a: Float = 1f) : this(
-        ((rgb >> 16) & 0xFF) / 255f,
-        ((rgb >> 8) & 0xFF) / 255f,
-        (rgb & 0xFF) / 255f,
+        ((rgb shr 16) and 0xFF) / 255f,
+        ((rgb shr 8) and 0xFF) / 255f,
+        (rgb and 0xFF) / 255f,
         a
     )
     

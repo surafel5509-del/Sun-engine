@@ -103,16 +103,28 @@ class GameObject(
         return addComponent(component)
     }
     
-    inline fun <reified T : Component> getComponent(): T? =
-        _components.filterIsInstance<T>().firstOrNull()
+    fun <T : Component> getComponent(type: Class<T>): T? {
+        for (component in components) {
+            if (type.isInstance(component)) {
+                @Suppress("UNCHECKED_CAST")
+                return component as T
+            }
+        }
+        return null
+    }
+
+    inline fun <reified T : Component> getComponent(): T? = getComponent(T::class.java)
     
     @Suppress("UNCHECKED_CAST")
     inline fun <reified T : Component> getOrAddComponent(): T {
         return getComponent<T>() ?: addComponent<T>()
     }
     
-    inline fun <reified T : Component> getComponents(): List<T> =
-        _components.filterIsInstance<T>()
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Component> getComponents(type: Class<T>): List<T> =
+        components.filter { type.isInstance(it) } as List<T>
+
+    inline fun <reified T : Component> getComponents(): List<T> = getComponents(T::class.java)
     
     fun removeComponent(component: Component): Boolean {
         val index = _components.indexOf(component)
@@ -326,15 +338,18 @@ class GameObject(
     inline fun <reified T : Component> getComponentsInChildren(): List<T> =
         collectComponentsInChildren(T::class.java) as List<T>
 
-    inline fun <reified T : Component> getComponentInParent(): T? {
-        var current = _parent
+    fun <T : Component> getComponentInParent(type: Class<T>): T? {
+        var current = parent
         while (current != null) {
-            val found = current.getComponent<T>()
+            val found = current.getComponent(type)
             if (found != null) return found
-            current = current._parent
+            current = current.parent
         }
         return null
     }
+
+    inline fun <reified T : Component> getComponentInParent(): T? =
+        getComponentInParent(T::class.java)
     
     // Static find methods (delegate to scene)
     companion object {

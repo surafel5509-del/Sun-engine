@@ -169,7 +169,7 @@ class Matrix3 internal constructor(
     
     // Inverse
     fun invert(): Boolean {
-        val det = determinant()
+        val det = determinant
         if (abs(det) < 1e-6f) return false
         
         val invDet = 1f / det

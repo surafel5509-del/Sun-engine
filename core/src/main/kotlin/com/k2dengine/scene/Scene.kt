@@ -204,37 +204,29 @@ class Scene(val name: String = "Scene") : CoroutineScope by CoroutineScope(Super
         return _allObjects.filter { it.tag == tag }
     }
     
-    inline fun <reified T : Component> findObjectOfType(): T? {
-        for (go in _allObjects) {
-            val comp = go.getComponent<T>()
+    fun <T : Component> findObjectOfType(type: Class<T>): T? {
+        for (go in _allObjects.toList()) {
+            val comp = go.getComponent(type)
             if (comp != null) return comp
         }
         return null
     }
 
-    inline fun <reified T : Component> findObjectsOfType(): List<T> {
+    fun <T : Component> findObjectsOfType(type: Class<T>): List<T> {
         val result = mutableListOf<T>()
-        for (go in _allObjects) {
-            result.addAll(go.getComponents<T>())
+        for (go in _allObjects.toList()) {
+            result.addAll(go.getComponents(type))
         }
         return result
     }
+
+    inline fun <reified T : Component> findObjectOfType(): T? = findObjectOfType(T::class.java)
+
+    inline fun <reified T : Component> findObjectsOfType(): List<T> = findObjectsOfType(T::class.java)
     
     // Scene persistence
     fun getDontDestroyObjects(): List<GameObject> = _dontDestroyOnLoad.toList()
     
-    /** Destroys every object in the scene and unregisters it. */
-    fun dispose() {
-        for (go in _allObjects.toList()) {
-            go.destroy()
-        }
-        _allObjects.clear()
-        _rootObjects.clear()
-        isLoaded = false
-        isActive = false
-        if (current === this) current = null
-    }
-
     /** Destroys every object in the scene and unregisters it. */
     fun dispose() {
         for (go in _allObjects.toList()) {

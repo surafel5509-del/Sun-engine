@@ -243,7 +243,7 @@ class PhysicsManager {
             if (callback(fixture)) results.add(fixture)
             true
         }
-        _world?.QueryAABB(queryCallback, aabb)
+        _world?.QueryAABB(queryCallback, aabb.x, aabb.y, aabb.x + aabb.width, aabb.y + aabb.height)
         return results
     }
 
@@ -452,7 +452,7 @@ class RigidBody : Component() {
     override fun onUpdate(deltaTime: Float) {
         val body = _body ?: return
         // write transform updates to the body
-        body.transform.set(transform.worldPosition.toGdx(), transform.worldRotation)
+        body.setTransform(transform.worldPosition.toGdx(), transform.worldRotation)
     }
 
     override fun onLateUpdate(deltaTime: Float) {
@@ -534,10 +534,12 @@ abstract class Joint : Component() {
     }
 
     override fun onDestroy() {
-        _joint?.let { joint ->
-            runCatching { joint.world.destroyJoint(joint) }
-        }
+        val joint = _joint
         _joint = null
+        if (joint != null) {
+            val body = joint.bodyA
+            runCatching { body.world.destroyJoint(joint) }
+        }
     }
 
     protected abstract fun createJoint()

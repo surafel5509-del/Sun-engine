@@ -9,7 +9,6 @@ import com.k2dengine.math.Vector2
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
 
 /**
  * Audio system managing music playback and one-shot sound effects.
@@ -85,7 +84,8 @@ class AudioManager {
             }
         }
 
-        val finished = _soundInstances.filterValues { !it.sound.isPlaying() }.keys
+        _elapsed += deltaTime
+        val finished = _soundInstances.filterValues { _elapsed - it.startedAt >= it.maxAge }.keys
         for (id in finished) {
             _soundInstances.remove(id)?.sound?.dispose()
             _sfxEventChannel.trySend(SfxEvent.Stopped(id))
@@ -219,14 +219,14 @@ class AudioManager {
             sound.play(effective, pitch, pan.coerceIn(-1f, 1f))
         }
         if (loop) sound.setLooping(id, true)
-        _soundInstances[id] = SoundInstance(id, sound, volume)
+        _soundInstances[id] = SoundInstance(id, sound, volume, _elapsed)
         _sfxEventChannel.trySend(SfxEvent.Started(id))
         return id
     }
 
     fun playSound(sound: GdxSound, volume: Float = 1f, pitch: Float = 1f, pan: Float = 0f): Long {
         val id = sound.play(if (muted) 0f else volume * sfxVolume * masterVolume, pitch, pan)
-        _soundInstances[id] = SoundInstance(id, sound, volume)
+        _soundInstances[id] = SoundInstance(id, sound, volume, _elapsed)
         return id
     }
 
@@ -274,7 +274,7 @@ class AudioManager {
         _soundInstances[id]?.let { runCatching { it.sound.setPitch(id, pitch) } }
     }
 
-    fun isSoundPlaying(id: Long): Boolean = _soundInstances[id]?.sound?.isPlaying(id) == true
+    fun isSoundPlaying(id: Long): Boolean = _soundInstances.containsKey(id)
 
     // ----------------------------------------------------------------
     // Internals
@@ -318,7 +318,15 @@ class AudioManager {
         }
     }
 
-    private class SoundInstance(val id: Long, val sound: GdxSound, var volume: Float)
+    private var _elapsed = 0f
+
+    private class SoundInstance(
+        val id: Long,
+        val sound: GdxSound,
+        var volume: Float,
+        val startedAt: Float,
+        val maxAge: Float = 5f
+    )
 }
 
 /**
