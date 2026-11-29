@@ -46,7 +46,7 @@ class ExampleGame : K2DGame() {
         
         // Create font
         _font = BitmapFont()
-        _font!!.getData().setScale(1.5f)
+        _font!!.getData().setScale(2f)
         _font!!.color = GdxColor.WHITE
         
         // Create ground
@@ -77,14 +77,15 @@ class ExampleGame : K2DGame() {
     }
     
     private fun createGround(scene: Scene) {
+        val screenW = Gdx.graphics.width.toFloat()
         val ground = GameObject("Ground").apply {
-            transform.setPosition(0f, 50f)
-            transform.setScale(Gdx.graphics.width.toFloat(), 100f)
+            transform.setPosition(0f, 0f)
+            transform.setScale(screenW, 80f)
             val renderer = addComponent(SpriteRenderer()).apply {
                 sprite = createColoredSprite(Color.GREEN)
             }
             addComponent(BoxCollider()).apply {
-                size.set(Gdx.graphics.width.toFloat(), 100f)
+                size.set(screenW, 80f)
                 isTrigger = false
             }
             addComponent(RigidBody()).apply {
@@ -95,12 +96,13 @@ class ExampleGame : K2DGame() {
     }
     
     private fun createPlatforms(scene: Scene) {
+        val cx = Gdx.graphics.width * 0.5f
         val positions = listOf(
-            Vector2(-200f, 200f),
-            Vector2(200f, 300f),
-            Vector2(-150f, 400f),
-            Vector2(150f, 500f),
-            Vector2(0f, 600f)
+            Vector2(cx - 450f, 260f),
+            Vector2(cx + 250f, 380f),
+            Vector2(cx - 250f, 500f),
+            Vector2(cx + 450f, 620f),
+            Vector2(cx, 740f)
         )
         
         for ((i, pos) in positions.withIndex()) {
@@ -123,8 +125,8 @@ class ExampleGame : K2DGame() {
     
     private fun createPlayer(scene: Scene): GameObject {
         val player = GameObject("Player").apply {
-            transform.setPosition(0f, 200f)
-            transform.setScale(50f, 50f)
+            transform.setPosition(Gdx.graphics.width * 0.5f - 30f, 200f)
+            transform.setScale(60f, 60f)
             tag = "Player"
             
             val renderer = addComponent(SpriteRenderer()).apply {
@@ -132,7 +134,7 @@ class ExampleGame : K2DGame() {
             }
             
             val collider = addComponent(BoxCollider()).apply {
-                size.set(50f, 50f)
+                size.set(60f, 60f)
                 friction = 0.5f
                 restitution = 0f
             }
@@ -152,9 +154,10 @@ class ExampleGame : K2DGame() {
     
     private fun createPhysicsObjects(scene: Scene) {
         // Create some falling boxes
+        val cx = Gdx.graphics.width * 0.5f
         for (i in 0..10) {
             val box = GameObject("Box_$i").apply {
-                transform.setPosition((Math.random() * 400 - 200).toFloat(), 800f + i * 50f)
+                transform.setPosition(cx + (Math.random() * 500 - 250).toFloat(), 900f + i * 45f)
                 transform.setScale(40f, 40f)
                 
                 val renderer = addComponent(SpriteRenderer()).apply {
@@ -178,7 +181,7 @@ class ExampleGame : K2DGame() {
         
         // Create a circle
         val ball = GameObject("Ball").apply {
-            transform.setPosition(-300f, 500f)
+            transform.setPosition(cx - 380f, 420f)
             transform.setScale(40f, 40f)
             
             val renderer = addComponent(SpriteRenderer()).apply {
@@ -214,17 +217,16 @@ class ExampleGame : K2DGame() {
     }
     
     override fun onRender(deltaTime: Float) {
-        // Draw debug info
-        val batch = Engine.instance?.renderManager?.spriteBatch?.batch
-        batch?.let { b ->
-            _font?.draw(b, "FPS: ${Engine.instance?.currentFPS}", 20f, Gdx.graphics.height - 20f)
-            _font?.draw(b, "Objects: ${SceneManager.currentScene?.objectCount ?: 0}", 20f, Gdx.graphics.height - 50f)
-            _player?.let { p ->
-                _font?.draw(b, "Player: ${p.transform.position}", 20f, Gdx.graphics.height - 80f)
-                _font?.draw(b, "Velocity: ${p.getComponent<com.k2dengine.physics.RigidBody>()?.velocity}", 20f, Gdx.graphics.height - 110f)
-            }
-            _font?.draw(b, "Controls: A/D - Move, Space - Jump, Mouse - UI", 20f, 40f)
+        // HUD: drawn inside the engine's open sprite batch
+        val batch = Engine.instance?.renderManager?.spriteBatch?.batch ?: return
+        val font = _font ?: return
+        val top = Gdx.graphics.height - 16f
+        font.draw(batch, "K2D Engine ${Engine.instance?.currentFPS} FPS", 16f, top)
+        font.draw(batch, "Objects: ${SceneManager.currentScene?.objectCount ?: 0}", 16f, top - 26f)
+        _player?.let { p ->
+            font.draw(batch, "Player: ${p.transform.position.x.toInt()}, ${p.transform.position.y.toInt()}", 16f, top - 52f)
         }
+        font.draw(batch, "A/D move   Space jump   Click spawn   C clear", 16f, 34f)
     }
 }
 

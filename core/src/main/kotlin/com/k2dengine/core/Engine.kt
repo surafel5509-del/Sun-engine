@@ -246,34 +246,34 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
      * rendered content.
      */
     private fun logFramebufferSample() {
-        val size = 64
-        val w = minOf(size, Gdx.graphics.backBufferWidth)
-        val h = minOf(size, Gdx.graphics.backBufferHeight)
+        val w = Gdx.graphics.backBufferWidth
+        val h = Gdx.graphics.backBufferHeight
         if (w <= 0 || h <= 0) return
         val buffer = ByteBuffer.allocateDirect(w * h * 4)
-        Gdx.gl.glReadPixels(
-            (Gdx.graphics.backBufferWidth - w) / 2,
-            (Gdx.graphics.backBufferHeight - h) / 2,
-            w, h, GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE, buffer
-        )
+        Gdx.gl.glReadPixels(0, 0, w, h, GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE, buffer)
         buffer.rewind()
         var nonBlack = 0
         var lumaSum = 0L
         val colors = HashSet<Int>()
-        for (i in 0 until w * h) {
-            val r = buffer.get().toInt() and 0xFF
-            val g = buffer.get().toInt() and 0xFF
-            val b = buffer.get().toInt() and 0xFF
-            buffer.get() // alpha
-            if (r + g + b > 24) nonBlack++
-            lumaSum += (r * 299 + g * 587 + b * 114) / 1000
-            colors.add((r shr 4 shl 8) or (g shr 4 shl 4) or (b shr 4))
+        // Sample every Nth pixel: a full-screen readback is already expensive
+        val step = 3
+        var sampled = 0
+        for (y in 0 until h step step) {
+            for (x in 0 until w step step) {
+                val o = (y * w + x) * 4
+                val r = buffer.get(o).toInt() and 0xFF
+                val g = buffer.get(o + 1).toInt() and 0xFF
+                val b = buffer.get(o + 2).toInt() and 0xFF
+                sampled++
+                if (r + g + b > 24) nonBlack++
+                lumaSum += (r * 299 + g * 587 + b * 114) / 1000
+                colors.add((r shr 4 shl 8) or (g shr 4 shl 4) or (b shr 4))
+            }
         }
-        val total = w * h
         Gdx.app.log(
             "K2DEngine",
-            "framebuffer sample: nonBlack=${nonBlack * 100 / total}% " +
-                "colors=${colors.size} luma=${lumaSum / total}"
+            "framebuffer sample: nonBlack=${nonBlack * 100 / maxOf(sampled, 1)}% " +
+                "colors=${colors.size} luma=${lumaSum / maxOf(sampled, 1)}"
         )
     }
     

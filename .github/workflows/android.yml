@@ -544,7 +544,7 @@ jobs:
           if [ -z "${NONBLACK:-}" ]; then
             echo "::error::No framebuffer sample was logged"
             FAILED=1
-          elif [ "$NONBLACK" -lt 5 ] || [ "${COLORS:-0}" -lt 3 ]; then
+          elif [ "$NONBLACK" -lt 3 ] || [ "${COLORS:-0}" -lt 4 ]; then
             echo "::error::Framebuffer is blank (nonBlack=$NONBLACK% colors=${COLORS:-0})"
             FAILED=1
           fi
