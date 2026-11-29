@@ -36,7 +36,9 @@ K2DEngine/
 │       ├── java/com/k2dengine/android/K2DAndroidLauncher.kt
 │       ├── AndroidManifest.xml
 │       └── res/
-└── build.gradle.kts      # Root build script
+├── build.gradle.kts      # Root build script
+├── gradle/libs.versions.toml  # Dependency & plugin versions
+└── .github/workflows/android.yml  # CI: builds and publishes the APK
 ```
 
 ## Requirements
@@ -47,16 +49,69 @@ K2DEngine/
 
 ## Building
 
-```bash
-# Build core module
-./gradlew :core:build
+The project ships with a Gradle wrapper (Gradle 8.7), so no local Gradle install
+is required:
 
-# Build Android APK
+```bash
+# Build debug APK      -> android/build/outputs/apk/debug/
 ./gradlew :android:assembleDebug
 
-# Run tests
-./gradlew :core:test
+# Build release APK    -> android/build/outputs/apk/release/
+./gradlew :android:assembleRelease
+
+# Build Play bundle    -> android/build/outputs/bundle/release/
+./gradlew :android:bundleRelease
+
+# Build the core module only
+./gradlew :core:build
 ```
+
+The APK is produced for all four ABIs (armeabi-v7a, arm64-v8a, x86, x86_64) with
+the Box2D and FreeType native libraries bundled.
+
+## CI: building the APK on GitHub Actions
+
+`.github/workflows/android.yml` builds the APK on every push, on pull requests
+and on tags, and uploads the results as workflow artifacts.
+
+| Trigger | Result |
+| --- | --- |
+| push to any branch / pull request | debug APK, release APK and release AAB uploaded as the `k2d-engine-apk-<version>` artifact |
+| tag `v*` | same artifacts **plus** a GitHub Release with the APKs attached |
+| manual run (Actions → Android APK → Run workflow) | choose `debug`, `release` or `both`; optionally publish a GitHub Release |
+
+Downloading a build:
+
+1. Open **Actions → Android APK → <run>**
+2. Scroll to **Artifacts** and download `k2d-engine-apk-<version>`
+3. Install the APK (`adb install K2DEngine-<version>-debug.apk`)
+
+Release builds are signed with the debug key unless release signing is
+configured. To sign properly, add these repository secrets
+(**Settings → Secrets and variables → Actions**):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 release.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | key alias |
+| `ANDROID_KEY_PASSWORD` | key password |
+
+Locally you can instead create `keystore.properties` in the repository root:
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+`keystore.properties` and `*.jks` are git-ignored.
+
+To publish a release without pushing a tag, run the workflow manually with
+**create_release** enabled. Add `[report-apk]` to a commit message to have the
+build post the APK details (package id, SDK levels, ABIs, size) back as a commit
+comment.
 
 ## Quick Start
 
