@@ -451,6 +451,12 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export PATH="$SDK/platform-tools:$PATH"
 
+          echo "== apk contents =="
+          ls -l dist || true
+          unzip -l dist/*-debug.apk | grep -oE "lib/[a-z0-9_-]+/lib[a-z0-9_]+\.so" | sort -u \
+            > smoke/apk-libs.txt || true
+          cat smoke/apk-libs.txt || echo "(no native libs in apk)"
+
           echo "== install =="
           adb install -r -t dist/*-debug.apk || echo "(install failed: $?)"
           adb shell input keyevent KEYCODE_WAKEUP || true
@@ -557,7 +563,7 @@ jobs:
             echo "| boot | ${{ steps.boot.outcome }} |"
             echo "| verify | ${{ steps.verify.outcome }} |"
             echo ""
-            for f in smoke/crash.txt smoke/screenshot.txt smoke/engine.txt smoke/run.log \
+            for f in smoke/crash.txt smoke/screenshot.txt smoke/apk-libs.txt smoke/engine.txt smoke/run.log \
                      smoke/emulator.log smoke/boot.log smoke/avdmanager.log smoke/sdkmanager.log; do
               [ -s "$f" ] || continue
               echo "**$f (tail)**"

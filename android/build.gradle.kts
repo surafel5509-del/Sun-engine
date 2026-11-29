@@ -55,6 +55,49 @@ val hasReleaseSigning = releaseStoreFile != null &&
 val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
 val appVersionName: String = (project.findProperty("versionName") as String?) ?: "1.0.0"
 
+// ---------------------------------------------------------------------------
+// Native libraries (.so)
+//
+// libGDX publishes the Android native libraries as `natives-<abi>` JAR
+// artifacts. Android Gradle Plugin only packages .so files that live in an
+// AAR's jni/ folder or in a jniLibs source directory - plain JAR contents are
+// ignored - so we extract them into build/generated/jniLibs and register that
+// folder as a jniLibs source. Without this the app crashes on startup with
+// "UnsatisfiedLinkError: dlopen failed: library \"libgdx.so\" not found".
+// ---------------------------------------------------------------------------
+val androidAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+val gdxVersion = libs.versions.gdx.get()
+
+val natives: Configuration by configurations.creating
+
+dependencies {
+    androidAbis.forEach { abi ->
+        natives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-$abi")
+        natives("com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-$abi")
+        natives("com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-$abi")
+    }
+}
+
+val jniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
+
+val syncJniLibs = tasks.register<Sync>("syncJniLibs") {
+    description = "Extracts libGDX native libraries into a jniLibs folder."
+    into(jniLibsDir)
+    androidAbis.forEach { abi ->
+        from(natives.filter { it.name.contains("natives-$abi") }.map { zipTree(it) }) {
+            include("**/*.so")
+            eachFile { path = "$abi/${file.name}" }
+            includeEmptyDirs = false
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(syncJniLibs) }
+
+// Make sure the natives are on disk before AGP merges them into the APK
+tasks.matching { it.name.startsWith("merge") && it.name.contains("NativeLibs") }
+    .configureEach { dependsOn(syncJniLibs) }
+
 android {
     namespace = "com.k2dengine.android"
     compileSdk = 34
@@ -115,6 +158,8 @@ android {
         )
     }
 
+    sourceSets["main"].jniLibs.srcDir(jniLibsDir)
+
     packaging {
         resources {
             excludes += listOf(
@@ -147,25 +192,6 @@ dependencies {
     implementation(libs.gdx.box2d)
     implementation(libs.gdx.freetype)
     implementation("com.badlogicgames.gdx:gdx-backend-android:${libs.versions.gdx.get()}")
-
-    // Native libraries: core libGDX engine (taken from the -platform artifacts,
-    // the backend AAR does not reliably ship them)
-    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-armeabi-v7a")
-    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-arm64-v8a")
-    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-x86")
-    implementation("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-x86_64")
-
-    // Native libraries: Box2D
-    implementation("com.badlogicgames.gdx:gdx-box2d-platform:${libs.versions.gdx.get()}:natives-armeabi-v7a")
-    implementation("com.badlogicgames.gdx:gdx-box2d-platform:${libs.versions.gdx.get()}:natives-arm64-v8a")
-    implementation("com.badlogicgames.gdx:gdx-box2d-platform:${libs.versions.gdx.get()}:natives-x86")
-    implementation("com.badlogicgames.gdx:gdx-box2d-platform:${libs.versions.gdx.get()}:natives-x86_64")
-
-    // Native libraries: FreeType
-    implementation("com.badlogicgames.gdx:gdx-freetype-platform:${libs.versions.gdx.get()}:natives-armeabi-v7a")
-    implementation("com.badlogicgames.gdx:gdx-freetype-platform:${libs.versions.gdx.get()}:natives-arm64-v8a")
-    implementation("com.badlogicgames.gdx:gdx-freetype-platform:${libs.versions.gdx.get()}:natives-x86")
-    implementation("com.badlogicgames.gdx:gdx-freetype-platform:${libs.versions.gdx.get()}:natives-x86_64")
 
     // AndroidX
     implementation(libs.androidx.core.ktx)
