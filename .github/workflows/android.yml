@@ -358,25 +358,36 @@ jobs:
           exec > >(tee smoke/boot.log) 2>&1
 
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "SDK=$SDK"
           export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
           export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
+          echo "SDK=$SDK"
 
           echo "== KVM =="
           ls -l /dev/kvm || echo "no /dev/kvm"
           sudo chmod 666 /dev/kvm 2>/dev/null || true
+          "$SDK/emulator/emulator" -accel-check 2>&1 | tail -3 || true
 
-          SDKMANAGER="$(command -v sdkmanager || ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
-          AVDMANAGER="$(command -v avdmanager || ls "$SDK"/cmdline-tools/*/bin/avdmanager 2>/dev/null | head -1)"
-          echo "sdkmanager=$SDKMANAGER"
-          echo "avdmanager=$AVDMANAGER"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
 
           echo "== install emulator + system image =="
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platform-tools" "emulator" "$SYSTEM_IMAGE"
+          ( yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true )
+          if ! "$SDKMANAGER" --install "platform-tools" "emulator" "$SYSTEM_IMAGE" \
+                 > smoke/sdkmanager.log 2>&1; then
+            echo "sdkmanager failed:"
+            tail -c 4000 smoke/sdkmanager.log
+          fi
+          tail -c 1500 smoke/sdkmanager.log
 
           echo "== create AVD =="
-          echo "no" | "$AVDMANAGER" create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" -d pixel_4 --force
+          if ! echo "no" | "$AVDMANAGER" create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" \
+                 --force > smoke/avdmanager.log 2>&1; then
+            echo "avdmanager failed:"
+            tail -c 3000 smoke/avdmanager.log
+            exit 1
+          fi
+          tail -c 1000 smoke/avdmanager.log
+          ls "$HOME/.android/avd" || true
 
           echo "== start emulator =="
           nohup "$SDK/emulator/emulator" -avd "$AVD_NAME" \
@@ -385,26 +396,28 @@ jobs:
             > smoke/emulator.log 2>&1 &
           EMU_PID=$!
           echo "emulator pid=$EMU_PID"
+          sleep 5
+          kill -0 "$EMU_PID" 2>/dev/null && echo "emulator process alive" || echo "emulator process died immediately"
 
           adb start-server > /dev/null 2>&1 || true
           echo "== wait for device =="
-          timeout 300 adb wait-for-device || echo "wait-for-device timed out"
+          timeout 420 adb wait-for-device || echo "wait-for-device timed out"
+          adb devices -l || true
 
           echo "== wait for boot =="
           BOOTED=0
-          for i in $(seq 1 150); do
+          for i in $(seq 1 120); do
             STATE=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             if [ "$STATE" = "1" ]; then BOOTED=1; break; fi
-            if ! kill -0 "$EMU_PID" 2>/dev/null; then echo "emulator process exited"; break; fi
-            sleep 2
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then echo "emulator process exited during boot"; break; fi
+            sleep 3
           done
           echo "boot_completed=$BOOTED"
-          adb devices -l || true
           echo "$BOOTED" > smoke/booted.txt
           adb shell getprop ro.build.version.sdk > smoke/sdk-version.txt 2>/dev/null || true
 
           echo "== emulator log tail =="
-          tail -40 smoke/emulator.log || true
+          tail -25 smoke/emulator.log || true
 
           [ "$BOOTED" = "1" ]
 
@@ -503,17 +516,18 @@ jobs:
             echo "| boot | ${{ steps.boot.outcome }} |"
             echo "| verify | ${{ steps.verify.outcome }} |"
             echo ""
-            for f in smoke/screenshot.txt smoke/crash.txt smoke/engine.txt smoke/boot.log smoke/run.log; do
+            for f in smoke/crash.txt smoke/screenshot.txt smoke/engine.txt smoke/run.log \
+                     smoke/emulator.log smoke/boot.log smoke/avdmanager.log smoke/sdkmanager.log; do
               [ -s "$f" ] || continue
-              echo "**$f**"
+              echo "**$f (tail)**"
               echo ""
               echo '```text'
-              head -c 40000 "$f"
+              tail -c 12000 "$f"
               echo '```'
               echo ""
             done
-            if [ ! -s smoke/boot.log ] && [ ! -s smoke/run.log ]; then
-              echo "(no logs were produced - the job failed before the emulator started)"
+            if [ ! -s smoke/boot.log ]; then
+              echo "(boot never ran)"
             fi
           } > smoke-comment.md
           python3 - <<'PYEOF'
