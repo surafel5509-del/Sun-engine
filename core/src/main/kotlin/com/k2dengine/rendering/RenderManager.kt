@@ -164,11 +164,10 @@ class RenderManager {
         
         // Render with camera
         activeCamera?.let { camera ->
-            // Set view matrix
-            val viewMatrix = camera.viewMatrix
-            val projMatrix = camera.projectionMatrix
-            val combined = projMatrix.cpy().mul(viewMatrix)
-            spriteBatch.setProjectionMatrix(combined)
+            // Camera.projectionMatrix is already projection * view (it is backed by
+            // libGDX's OrthographicCamera.combined), so it must NOT be multiplied
+            // by the view matrix again - doing so shifts the whole scene off screen.
+            spriteBatch.setProjectionMatrix(camera.projectionMatrix)
             
             // Draw sprites
             for (renderer in renderers) {
