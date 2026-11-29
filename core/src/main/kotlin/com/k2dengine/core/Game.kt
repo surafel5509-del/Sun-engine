@@ -2,6 +2,7 @@ package com.k2dengine.core
 
 import com.badlogic.gdx.ApplicationListener
 import com.k2dengine.scene.Scene
+import com.k2dengine.scene.SceneManager
 
 /**
  * Base class for user games. Extend this and override methods to create your game.

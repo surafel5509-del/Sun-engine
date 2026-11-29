@@ -6,6 +6,7 @@ import com.badlogic.gdx.audio.Sound as GdxSound
 import com.badlogic.gdx.files.FileHandle
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import com.k2dengine.core.Engine
 
 /**
  * Audio system managing sound effects and music playback.

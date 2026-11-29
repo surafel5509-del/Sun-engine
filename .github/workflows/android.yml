@@ -1,0 +1,198 @@
+name: Android APK
+
+# Builds the K2D Engine Android app and publishes installable APKs.
+#
+# Triggers
+#   * every push (all branches)  -> debug + release APK artifacts
+#   * pull requests              -> debug + release APK artifacts
+#   * tags "v*"                  -> artifacts + GitHub Release with the APKs
+#   * manual run                 -> optional GitHub Release
+#
+# Optional repository secrets (Settings > Secrets and variables > Actions) make
+# the release APK properly signed. Without them the release build is signed with
+# the debug key so it is still installable:
+#   ANDROID_KEYSTORE_BASE64  base64 of your release .jks/.keystore
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Which variants to build'
+        type: choice
+        options: [both, debug, release]
+        default: both
+      create_release:
+        description: 'Publish a GitHub Release with the APKs'
+        type: boolean
+        default: false
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  GRADLE_OPTS: '-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g'
+  JAVA_VERSION: '17'
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Resolve version info
+        id: version
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.0.0-${GITHUB_SHA::7}"
+          fi
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Building version ${VERSION_NAME} (code ${GITHUB_RUN_NUMBER})"
+
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${KEYSTORE_B64:-}" ]]; then
+            echo "No ANDROID_KEYSTORE_BASE64 secret set - release APK will be signed with the debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "file=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+          echo "Release keystore decoded to $RUNNER_TEMP/release.jks"
+
+      - name: Show build environment
+        run: |
+          java -version
+          ./gradlew --version
+          echo "ANDROID_HOME=${ANDROID_HOME}"
+          ls "${ANDROID_HOME}/platforms" || true
+
+      - name: Build debug + release APK and AAB
+        env:
+          KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TASKS=":android:assembleDebug :android:assembleRelease :android:bundleRelease"
+          BUILD_TYPE="${{ inputs.build_type }}"
+          if [[ "$BUILD_TYPE" == "debug" ]]; then
+            TASKS=":android:assembleDebug"
+          elif [[ "$BUILD_TYPE" == "release" ]]; then
+            TASKS=":android:assembleRelease :android:bundleRelease"
+          fi
+          echo "Running: ./gradlew $TASKS"
+          ./gradlew $TASKS \
+            -PversionName="${{ steps.version.outputs.name }}" \
+            -PversionCode="${{ steps.version.outputs.code }}" \
+            --stacktrace
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          VERSION="${{ steps.version.outputs.name }}"
+          shopt -s nullglob
+          for f in android/build/outputs/apk/debug/*.apk; do
+            cp "$f" "dist/K2DEngine-${VERSION}-debug.apk"
+          done
+          for f in android/build/outputs/apk/release/*.apk; do
+            cp "$f" "dist/K2DEngine-${VERSION}-release.apk"
+          done
+          for f in android/build/outputs/bundle/release/*.aab; do
+            cp "$f" "dist/K2DEngine-${VERSION}-release.aab"
+          done
+          ls -lh dist
+          # Fail loudly if nothing was produced.
+          compgen -G "dist/*" > /dev/null || { echo "No build outputs found!"; exit 1; }
+
+      - name: Upload APKs (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: k2d-engine-apk-${{ steps.version.outputs.name }}
+          path: dist/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports-${{ github.run_number }}
+          path: |
+            **/build/reports/**
+            **/build/outputs/logs/**
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Write summary
+        if: always()
+        run: |
+          {
+            echo "## K2D Engine Android build"
+            echo ""
+            echo "| field | value |"
+            echo "| --- | --- |"
+            echo "| version | \`${{ steps.version.outputs.name }}\` |"
+            echo "| versionCode | \`${{ steps.version.outputs.code }}\` |"
+            echo "| commit | \`${GITHUB_SHA}\` |"
+            echo "| release signing | ${{ steps.keystore.outputs.file != '' && 'release keystore' || 'debug key (fallback)' }} |"
+            echo ""
+            echo "Artifacts: \`k2d-engine-apk-${{ steps.version.outputs.name }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: k2d-engine-apk-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: K2D Engine ${{ github.ref_name }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', github.run_number) }}
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true

@@ -3,6 +3,7 @@ package com.k2dengine.android
 import android.os.Bundle
 import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
+import com.k2dengine.Debug
 import com.k2dengine.K2DEngine
 import com.k2dengine.game.ExampleGame
 
@@ -10,6 +11,11 @@ class K2DAndroidLauncher : AndroidApplication() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Core is a plain JVM module and has no BuildConfig, so the host app
+        // forwards its own debug flag to the engine.
+        Debug.enabled = BuildConfig.DEBUG
+
         
         val config = AndroidApplicationConfiguration().apply {
             useImmersiveMode = true

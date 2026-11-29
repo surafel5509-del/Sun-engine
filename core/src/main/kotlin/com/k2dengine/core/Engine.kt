@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.k2dengine.physics.PhysicsManager
+import com.k2dengine.Debug
 
 /**
  * Main engine class implementing LibGDX ApplicationListener.
@@ -179,7 +181,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         uiManager.render(deltaTime)
         
         // Render debug
-        if (BuildConfig.DEBUG) {
+        if (Debug.enabled) {
             renderManager.renderDebug()
         }
     }
@@ -243,13 +245,14 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
     val screenWidth: Int get() = Gdx.graphics.width
     val screenHeight: Int get() = Gdx.graphics.height
     val screenDensity: Float get() = Gdx.graphics.density
-    
-    companion object {
-        @Suppress("UNUSED_PARAMETER")
-        fun main(args: Array<String>) {
-            // Entry point for desktop (if needed)
-        }
     }
+
+/**
+ * Entry point kept for tooling that expects a `main` symbol.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun engineMain(args: Array<String>) {
+    // Desktop entry point is provided by the host application.
 }
 
 /**

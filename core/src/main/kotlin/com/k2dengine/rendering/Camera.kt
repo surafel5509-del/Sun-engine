@@ -7,6 +7,7 @@ import com.k2dengine.math.Rect
 import com.k2dengine.math.Vector2
 import com.k2dengine.math.Vector2.UP
 import com.k2dengine.math.Vector2.ZERO
+import com.k2dengine.core.Engine
 
 /**
  * 2D Camera with orthographic projection.

@@ -5,6 +5,8 @@ import com.k2dengine.core.GameObject
 import com.k2dengine.math.Vector2
 import kotlinx.coroutines.Job
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Scene manages a collection of GameObjects and handles the game loop.

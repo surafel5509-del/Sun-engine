@@ -6,6 +6,8 @@ import com.k2dengine.core.Component
 import com.k2dengine.core.GameObject
 import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentHashMap
+import com.k2dengine.core.Engine
+import com.k2dengine.scene.SceneManager
 
 /**
  * Scripting system using Kotlin coroutines for game logic.

@@ -20,6 +20,10 @@ import com.k2dengine.rendering.Texture as K2DTexture
 import com.k2dengine.scene.Scene
 import com.k2dengine.scripting.Behaviour
 import com.k2dengine.ui.UIManager
+import com.k2dengine.core.Engine
+import com.k2dengine.scene.SceneManager
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Example game demonstrating all engine systems.

@@ -18,6 +18,8 @@ import com.k2dengine.math.Vector2
 import com.k2dengine.rendering.RenderManager
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import com.k2dengine.core.Engine
+import com.k2dengine.Debug
 
 /**
  * UI system using LibGDX Scene2D for immediate and retained mode UI.
@@ -117,7 +119,7 @@ class UIManager {
             _spriteBatch!!.end()
             
             // Debug bounds
-            if (BuildConfig.DEBUG) {
+            if (Debug.enabled) {
                 _shapeRenderer!!.setProjectionMatrix(_stage!!.camera.combined)
                 _shapeRenderer!!.begin(ShapeRenderer.ShapeType.Line)
                 for (widget in _immediateWidgets) {

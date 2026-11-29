@@ -28,6 +28,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import com.k2dengine.core.Engine
 
 /**
  * Asset management system with async loading, caching, and reference counting.
