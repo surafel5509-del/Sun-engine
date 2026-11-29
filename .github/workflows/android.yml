@@ -166,7 +166,17 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! -s build.log ]]; then echo "no build log to report"; exit 0; fi
-          grep -E '^(e|w): ' build.log | sed -E 's|file:///home/runner/work/Sun-engine/Sun-engine/||' > errors.txt || true
+          {
+            grep -E '^(e|w): ' build.log | sed -E 's|file:///home/runner/work/Sun-engine/Sun-engine/||' || true
+            # Gradle configuration / task failures do not produce Kotlin diagnostics
+            if ! grep -qE '^e: ' build.log; then
+              echo "--- gradle output (script/configuration failure) ---"
+              grep -nE "What went wrong|FAILURE:|Caused by:|error:|Could not|Cannot|Execution failed|> Task .* FAILED|Script compilation" build.log \
+                | head -60 || true
+              echo "--- tail ---"
+              tail -60 build.log || true
+            fi
+          } > errors.txt
           TOTAL=$(wc -l < errors.txt)
           echo "Compiler diagnostics captured: $TOTAL"
           split -l 220 -d -a 2 errors.txt errchunk_

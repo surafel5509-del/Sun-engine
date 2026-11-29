@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.tasks.Sync
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -72,9 +74,9 @@ val natives: Configuration by configurations.creating
 
 dependencies {
     androidAbis.forEach { abi ->
-        natives("com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-$abi")
-        natives("com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-$abi")
-        natives("com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-$abi")
+        add(natives.name, "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-$abi")
+        add(natives.name, "com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-$abi")
+        add(natives.name, "com.badlogicgames.gdx:gdx-freetype-platform:$gdxVersion:natives-$abi")
     }
 }
 
