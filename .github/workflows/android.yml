@@ -421,7 +421,7 @@ jobs:
           echo "== start emulator =="
           nohup "$SDK/emulator/emulator" -avd "$AVD_NAME" \
             -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-            -gpu swiftshader_indirect -accel auto -netdelay none -netspeed full \
+            -gpu swangle_indirect -accel auto -netdelay none -netspeed full \
             > smoke/emulator.log 2>&1 &
           EMU_PID=$!
           echo "emulator pid=$EMU_PID"
@@ -534,9 +534,25 @@ jobs:
           [ "$FOREGROUND" = "1" ] || { echo "::error::App is not in the foreground"; FAILED=1; }
           grep -q "Engine created" smoke/engine.txt || { echo "::error::Engine never started"; FAILED=1; }
           grep -q "fps=" smoke/engine.txt || { echo "::error::No frames rendered"; FAILED=1; }
-          if [ "$FOREGROUND" = "1" ]; then
-            python3 tools/ci/analyze_screenshot.py smoke/shot.png > /dev/null 2>&1 \
-              || { echo "::error::Screen is blank"; FAILED=1; }
+          # Ground truth: the engine reads back its own framebuffer, which works
+          # even on emulators that cannot screenshot a GL surface.
+          SAMPLE=$(grep "framebuffer sample:" smoke/engine.txt | tail -1 || true)
+          echo "probe: ${SAMPLE:-<none>}"
+          NONBLACK=$(echo "$SAMPLE" | sed -n 's/.*nonBlack=\([0-9]*\)%.*/\1/p')
+          COLORS=$(echo "$SAMPLE" | sed -n 's/.*colors=\([0-9]*\).*/\1/p')
+          if [ -z "${NONBLACK:-}" ]; then
+            echo "::error::No framebuffer sample was logged"
+            FAILED=1
+          elif [ "$NONBLACK" -lt 5 ] || [ "${COLORS:-0}" -lt 3 ]; then
+            echo "::error::Framebuffer is blank (nonBlack=$NONBLACK% colors=${COLORS:-0})"
+            FAILED=1
+          fi
+
+          # Screenshot capture is informational: software GL emulators often
+          # return black for a GLSurfaceView.
+          if [ -f smoke/shot.png ]; then
+            python3 tools/ci/analyze_screenshot.py smoke/shot.png \
+              || echo "(screenshot blank - host capture limitation)"
           fi
 
           {

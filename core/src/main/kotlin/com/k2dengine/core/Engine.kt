@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.k2dengine.physics.PhysicsManager
 import com.k2dengine.Debug
+import java.nio.ByteBuffer
 
 /**
  * Main engine class implementing LibGDX ApplicationListener.
@@ -85,6 +86,14 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
     // ApplicationListener implementation
     override fun create() {
         Gdx.app.log("K2DEngine", "Engine created")
+        runCatching {
+            Gdx.app.log(
+                "K2DEngine",
+                "GL: vendor=${Gdx.gl.glGetString(GL20.GL_VENDOR)} " +
+                    "renderer=${Gdx.gl.glGetString(GL20.GL_RENDERER)} " +
+                    "version=${Gdx.gl.glGetString(GL20.GL_VERSION)}"
+            )
+        }
         
         // Initialize systems
         renderManager.initialize()
@@ -180,6 +189,13 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         // Render
         renderFrame(deltaTime)
 
+        // Prove that something is actually drawn (works even when the host
+        // cannot screenshot the GL surface, e.g. software-rendered emulators)
+        if (Debug.enabled && (_frameCount == 60L || _frameCount == 240L)) {
+            runCatching { logFramebufferSample() }
+                .onFailure { Gdx.app.log("K2DEngine", "framebuffer probe failed: $it") }
+        }
+        
         // Periodic health log (visible in logcat for CI smoke tests)
         if (Debug.enabled) {
             _logTimer += deltaTime
@@ -196,6 +212,43 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         
         // Clear one-frame input edges once every system has seen them
         inputManager.endFrame()
+    }
+    
+    /**
+     * Reads back a small patch of the framebuffer and logs how much of it is
+     * non-black. Used by the CI smoke test to verify that frames really contain
+     * rendered content.
+     */
+    private fun logFramebufferSample() {
+        val size = 64
+        val w = minOf(size, Gdx.graphics.backBufferWidth)
+        val h = minOf(size, Gdx.graphics.backBufferHeight)
+        if (w <= 0 || h <= 0) return
+        val buffer = ByteBuffer.allocateDirect(w * h * 4)
+        Gdx.gl.glReadPixels(
+            (Gdx.graphics.backBufferWidth - w) / 2,
+            (Gdx.graphics.backBufferHeight - h) / 2,
+            w, h, GL20.GL_RGBA, GL20.GL_UNSIGNED_BYTE, buffer
+        )
+        buffer.rewind()
+        var nonBlack = 0
+        var lumaSum = 0L
+        val colors = HashSet<Int>()
+        for (i in 0 until w * h) {
+            val r = buffer.get().toInt() and 0xFF
+            val g = buffer.get().toInt() and 0xFF
+            val b = buffer.get().toInt() and 0xFF
+            buffer.get() // alpha
+            if (r + g + b > 24) nonBlack++
+            lumaSum += (r * 299 + g * 587 + b * 114) / 1000
+            colors.add((r shr 4 shl 8) or (g shr 4 shl 4) or (b shr 4))
+        }
+        val total = w * h
+        Gdx.app.log(
+            "K2DEngine",
+            "framebuffer sample: nonBlack=${nonBlack * 100 / total}% " +
+                "colors=${colors.size} luma=${lumaSum / total}"
+        )
     }
     
     private fun renderFrame(deltaTime: Float) {
