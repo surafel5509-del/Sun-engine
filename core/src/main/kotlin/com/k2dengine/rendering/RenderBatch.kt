@@ -151,9 +151,9 @@ class RenderBatch(
     fun drawRect(x: Float, y: Float, width: Float, height: Float, color: Color? = null) {
         if (!_batch.isDrawing) return
         val prevColor = this.color
-        color?.let { setColor(it) }
+        color?.let { applyColor(it) }
         _batch.draw(RenderManager.whiteTexture, x, y, width, height)
-        color?.let { setColor(prevColor) }
+        color?.let { applyColor(prevColor) }
         _drawCalls++
         _verticesDrawn += 4
     }
@@ -166,7 +166,7 @@ class RenderBatch(
     fun drawLine(x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float = 1f, color: Color? = null) {
         if (!_batch.isDrawing) return
         val prevColor = this.color
-        color?.let { setColor(it) }
+        color?.let { applyColor(it) }
         
         val dx = x2 - x1
         val dy = y2 - y1
@@ -178,7 +178,7 @@ class RenderBatch(
             x1, y1, 0f, thickness * 0.5f, length, thickness, 1f, 1f, angle
         )
         
-        color?.let { setColor(prevColor) }
+        color?.let { applyColor(prevColor) }
         _drawCalls++
         _verticesDrawn += 4
     }
@@ -191,7 +191,7 @@ class RenderBatch(
     fun drawCircle(centerX: Float, centerY: Float, radius: Float, segments: Int = 16, color: Color? = null) {
         if (!_batch.isDrawing) return
         val prevColor = this.color
-        color?.let { setColor(it) }
+        color?.let { applyColor(it) }
         
         val angleStep = 2f * Math.PI / segments
         var prevX = centerX + radius
@@ -206,7 +206,7 @@ class RenderBatch(
             prevY = y
         }
         
-        color?.let { setColor(prevColor) }
+        color?.let { applyColor(prevColor) }
     }
     
     fun drawCircle(center: Vector2, radius: Float, segments: Int = 16, color: Color? = null) {
@@ -217,7 +217,7 @@ class RenderBatch(
     fun drawPolygon(points: List<Vector2>, color: Color? = null, closed: Boolean = true) {
         if (!_batch.isDrawing || points.size < 2) return
         val prevColor = this.color
-        color?.let { setColor(it) }
+        color?.let { applyColor(it) }
         
         for (i in 0 until points.size - 1) {
             drawLine(points[i], points[i + 1], 1f)
@@ -227,7 +227,7 @@ class RenderBatch(
             drawLine(points.last(), points.first(), 1f)
         }
         
-        color?.let { setColor(prevColor) }
+        color?.let { applyColor(prevColor) }
     }
     
     // Flush
