@@ -142,7 +142,10 @@ android {
 dependencies {
     implementation(project(":core"))
 
-    // LibGDX Android backend (ships the .so files for every ABI in the AAR)
+    // LibGDX core + Android backend (the AAR also ships the .so files for every ABI)
+    implementation(libs.gdx)
+    implementation(libs.gdx.box2d)
+    implementation(libs.gdx.freetype)
     implementation("com.badlogicgames.gdx:gdx-backend-android:${libs.versions.gdx.get()}")
 
     // Native libraries: Box2D
