@@ -39,6 +39,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 env:
   GRADLE_OPTS: '-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g'
@@ -181,11 +182,15 @@ jobs:
           done
           echo "Posted $TOTAL diagnostics in $((i-1)) comment(s)."
 
+      - name: List artifacts
+        run: ls -lh dist
+
       - name: Upload APKs (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: k2d-engine-apk-${{ steps.version.outputs.name }}
-          path: dist/*
+          path: dist/
+          if-no-files-found: error
           retention-days: 30
           if-no-files-found: error
 
