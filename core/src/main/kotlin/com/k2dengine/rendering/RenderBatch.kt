@@ -55,7 +55,7 @@ class RenderBatch(
         _batch.setProjectionMatrix(matrix)
     }
     
-    fun setProjectionMatrix(matrix: Matrix3) {
+    fun applyProjectionMatrix(matrix: Matrix3) {
         projectionMatrix = matrix
         // Convert to 4x4 for LibGDX
         val m4 = com.badlogic.gdx.math.Matrix4(floatArrayOf(
@@ -70,7 +70,7 @@ class RenderBatch(
     fun getProjectionMatrix(): com.badlogic.gdx.math.Matrix4 = _batch.projectionMatrix
     
     // Transform
-    fun setTransformMatrix(matrix: Matrix3) {
+    fun applyTransformMatrix(matrix: Matrix3) {
         transformMatrix = matrix
         val m4 = com.badlogic.gdx.math.Matrix4(floatArrayOf(
             matrix.values[0], matrix.values[1], 0f, 0f,
@@ -82,7 +82,7 @@ class RenderBatch(
     }
     
     // Color
-    fun setColor(color: Color) {
+    fun applyColor(color: Color) {
         this.color = color
         _batch.setColor(color.r, color.g, color.b, color.a)
     }

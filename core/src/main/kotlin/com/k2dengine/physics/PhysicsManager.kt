@@ -286,7 +286,7 @@ abstract class Collider : Component() {
     protected abstract fun createFixtures(physics: PhysicsManager, body: Body)
 
     internal fun onCollision(other: Collider, entering: Boolean) {
-        val behaviour = gameObject.components.filterIsInstance<com.k2dengine.scripting.Behaviour>()
+        val behaviour = gameObject.componentList.filterIsInstance<com.k2dengine.scripting.Behaviour>()
         for (b in behaviour) {
             if (entering) b.onCollisionEnter(other) else b.onCollisionExit(other)
         }
@@ -435,7 +435,7 @@ class RigidBody : Component() {
             body.massData = com.badlogic.gdx.physics.box2d.MassData().apply { this.mass = this@RigidBody.mass }
         }
         // Colliders already attached to the game object need their fixtures built.
-        for (collider in gameObject.components.filterIsInstance<Collider>()) {
+        for (collider in gameObject.componentList.filterIsInstance<Collider>()) {
             if (collider.fixtures.isEmpty()) collider.attach(physics)
         }
     }

@@ -127,10 +127,6 @@ class InputManager : InputProcessor {
     fun isMouseJustReleased(button: Int = Input.Buttons.LEFT): Boolean =
         button in _mouseJustReleased.indices && _mouseJustReleased[button]
 
-    fun getMouseX(): Float = _mouseX
-
-    fun getMouseY(): Float = _mouseY
-
     fun setCursorVisible(visible: Boolean) {
         Gdx.input.isCursorCatched = !visible
     }

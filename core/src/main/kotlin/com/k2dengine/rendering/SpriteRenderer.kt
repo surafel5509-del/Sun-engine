@@ -73,7 +73,7 @@ class SpriteRenderer : Component() {
             _sharedMaterial = true
         }
     
-    fun setMaterial(material: Material) {
+    fun useMaterial(material: Material) {
         if (_material === material) return
         if (!_sharedMaterial) _material?.dispose()
         _material = material

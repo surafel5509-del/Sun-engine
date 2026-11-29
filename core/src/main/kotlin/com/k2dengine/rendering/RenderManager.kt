@@ -39,7 +39,7 @@ class RenderManager {
     
     // Cameras
     private val _cameras = mutableListOf<Camera>()
-    var mainCamera: Camera? = null
+    var activeCamera: Camera? = null
     
     // Render state
     private var _frameBegun = false
@@ -55,7 +55,7 @@ class RenderManager {
     
     fun initialize() {
         // Create default camera
-        mainCamera = Camera(1f, 1f).apply {
+        activeCamera = Camera(1f, 1f).apply {
             position.set(0.5f, 0.5f)
         }
         addCamera(mainCamera!!)
@@ -78,16 +78,22 @@ class RenderManager {
     
     fun removeCamera(camera: Camera) {
         _cameras.remove(camera)
-        if (mainCamera == camera) {
-            mainCamera = _cameras.firstOrNull()
+        if (activeCamera == camera) {
+            activeCamera = _cameras.firstOrNull()
         }
     }
     
-    fun setMainCamera(camera: Camera) {
-        mainCamera = camera
+    /** Makes [camera] the active camera and registers it. */
+    fun useCamera(camera: Camera) {
+        activeCamera = camera
         if (!_cameras.contains(camera)) addCamera(camera)
     }
     
+    /** The camera used for rendering (alias of [activeCamera]). */
+    var mainCamera: Camera?
+        get() = activeCamera
+        set(value) { activeCamera = value }
+
     val cameras: List<Camera> get() = _cameras.toList()
     
     // Frame rendering
@@ -106,7 +112,7 @@ class RenderManager {
         spriteBatch.begin()
         
         // Set main camera projection
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             spriteBatch.setProjectionMatrix(camera.projectionMatrix)
         }
     }
@@ -126,7 +132,7 @@ class RenderManager {
         renderers.sortBy { it.sortingLayer * 10000 + it.sortingOrder }
         
         // Render with camera
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             // Set view matrix
             val viewMatrix = camera.viewMatrix
             val projMatrix = camera.projectionMatrix
@@ -170,7 +176,7 @@ class RenderManager {
     fun renderDebug() {
         if (!renderDebugShapes) return
         
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             _shapeRenderer.setProjectionMatrix(camera.projectionMatrix)
             _shapeRenderer.begin(ShapeRenderer.ShapeType.Line)
             
@@ -185,7 +191,7 @@ class RenderManager {
     
     // Shape rendering helpers
     fun drawRect(rect: Rect, color: Color = Color.WHITE, filled: Boolean = false) {
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             _shapeRenderer.setProjectionMatrix(camera.projectionMatrix)
             _shapeRenderer.begin(if (filled) ShapeRenderer.ShapeType.Filled else ShapeRenderer.ShapeType.Line)
             _shapeRenderer.setColor(color.toGdx())
@@ -195,7 +201,7 @@ class RenderManager {
     }
     
     fun drawCircle(center: Vector2, radius: Float, color: Color = Color.WHITE, filled: Boolean = false, segments: Int = 32) {
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             _shapeRenderer.setProjectionMatrix(camera.projectionMatrix)
             _shapeRenderer.begin(if (filled) ShapeRenderer.ShapeType.Filled else ShapeRenderer.ShapeType.Line)
             _shapeRenderer.setColor(color.toGdx())
@@ -205,7 +211,7 @@ class RenderManager {
     }
     
     fun drawLine(start: Vector2, end: Vector2, color: Color = Color.WHITE, width: Float = 1f) {
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             _shapeRenderer.setProjectionMatrix(camera.projectionMatrix)
             _shapeRenderer.begin(ShapeRenderer.ShapeType.Line)
             _shapeRenderer.setColor(color.toGdx())
@@ -215,7 +221,7 @@ class RenderManager {
     }
     
     fun drawPolygon(points: List<Vector2>, color: Color = Color.WHITE, filled: Boolean = false) {
-        mainCamera?.let { camera ->
+        activeCamera?.let { camera ->
             _shapeRenderer.setProjectionMatrix(camera.projectionMatrix)
             _shapeRenderer.begin(if (filled) ShapeRenderer.ShapeType.Filled else ShapeRenderer.ShapeType.Line)
             _shapeRenderer.setColor(color.toGdx())

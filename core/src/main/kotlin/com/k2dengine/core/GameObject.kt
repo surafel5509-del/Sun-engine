@@ -75,7 +75,8 @@ class GameObject(
     val childCount: Int get() = _children.size
     
     /** All components attached to this GameObject */
-    val components: List<Component> get() = _components.toList()
+    /** Snapshot of the attached components. */
+    val componentList: List<Component> get() = _components.toList()
     
     init {
         // Transform is created lazily on first access
@@ -104,7 +105,7 @@ class GameObject(
     }
     
     fun <T : Component> getComponent(type: Class<T>): T? {
-        for (component in components) {
+        for (component in _components) {
             if (type.isInstance(component)) {
                 @Suppress("UNCHECKED_CAST")
                 return component as T
@@ -122,7 +123,7 @@ class GameObject(
     
     @Suppress("UNCHECKED_CAST")
     fun <T : Component> getComponents(type: Class<T>): List<T> =
-        components.filter { type.isInstance(it) } as List<T>
+        _components.filter { type.isInstance(it) } as List<T>
 
     inline fun <reified T : Component> getComponents(): List<T> = getComponents(T::class.java)
     
