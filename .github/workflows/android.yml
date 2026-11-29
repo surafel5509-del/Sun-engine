@@ -336,7 +336,7 @@ jobs:
     timeout-minutes: 45
     env:
       ABI: x86_64
-      SYSTEM_IMAGE: system-images;android-30;google_apis;x86_64
+      SYSTEM_IMAGE: system-images;android-30;default;x86_64
       AVD_NAME: ci30
     steps:
       - name: Checkout
@@ -372,22 +372,39 @@ jobs:
 
           echo "== install emulator + system image =="
           ( yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true )
-          if ! "$SDKMANAGER" --install "platform-tools" "emulator" "$SYSTEM_IMAGE" \
-                 > smoke/sdkmanager.log 2>&1; then
-            echo "sdkmanager failed:"
-            tail -c 4000 smoke/sdkmanager.log
-          fi
-          tail -c 1500 smoke/sdkmanager.log
+          "$SDKMANAGER" --install "platform-tools" "emulator" "$SYSTEM_IMAGE" \
+            > smoke/sdkmanager.log 2>&1
+          echo "sdkmanager exit=$?"
+          grep -E "^(Installing|Unzipping|done)" smoke/sdkmanager.log | tail -3 || true
 
           echo "== create AVD =="
-          if ! echo "no" | "$AVDMANAGER" create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" \
-                 --force > smoke/avdmanager.log 2>&1; then
-            echo "avdmanager failed:"
-            tail -c 3000 smoke/avdmanager.log
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          rm -rf "$ANDROID_AVD_HOME/$AVD_NAME.avd" "$ANDROID_AVD_HOME/$AVD_NAME.ini"
+
+          echo "no" | "$AVDMANAGER" create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" \
+            --device "pixel_4" --force > smoke/avdmanager.log 2>&1
+          echo "avdmanager exit=$?"
+          tail -5 smoke/avdmanager.log || true
+
+          echo "== available AVDs =="
+          ls -la "$ANDROID_AVD_HOME" || true
+          "$SDK/emulator/emulator" -list-avds || true
+
+          if ! "$SDK/emulator/emulator" -list-avds 2>/dev/null | grep -qx "$AVD_NAME"; then
+            echo "AVD missing, retrying without device profile"
+            echo "no" | "$AVDMANAGER" create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" \
+              --force > smoke/avdmanager-retry.log 2>&1
+            echo "retry exit=$?"
+            tail -5 smoke/avdmanager-retry.log || true
+            ls -la "$ANDROID_AVD_HOME" || true
+            "$SDK/emulator/emulator" -list-avds || true
+          fi
+
+          if ! "$SDK/emulator/emulator" -list-avds 2>/dev/null | grep -qx "$AVD_NAME"; then
+            echo "::error::Could not create AVD $AVD_NAME"
             exit 1
           fi
-          tail -c 1000 smoke/avdmanager.log
-          ls "$HOME/.android/avd" || true
 
           echo "== start emulator =="
           nohup "$SDK/emulator/emulator" -avd "$AVD_NAME" \
@@ -396,7 +413,7 @@ jobs:
             > smoke/emulator.log 2>&1 &
           EMU_PID=$!
           echo "emulator pid=$EMU_PID"
-          sleep 5
+          sleep 8
           kill -0 "$EMU_PID" 2>/dev/null && echo "emulator process alive" || echo "emulator process died immediately"
 
           adb start-server > /dev/null 2>&1 || true
