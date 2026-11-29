@@ -519,7 +519,7 @@ jobs:
           adb logcat -d -v threadtime > smoke/logcat.txt || true
           adb logcat -b crash -d -v threadtime > smoke/crash-buffer.txt || true
           wc -l smoke/logcat.txt smoke/crash-buffer.txt || true
-          grep -i -E "k2dengine|AndroidRuntime|libgdx|game\.k2d|k2dengine" smoke/logcat.txt \
+          grep -E "K2DEngine|AndroidRuntime.*(FATAL|com\.k2dengine)" smoke/logcat.txt \
             > smoke/engine.txt || true
           grep -A60 "FATAL EXCEPTION" smoke/logcat.txt smoke/crash-buffer.txt > smoke/crash.txt || true
           echo "--- engine lines ---"
@@ -528,6 +528,7 @@ jobs:
           head -80 smoke/crash.txt || true
 
           FAILED=0
+          echo "probe: $(grep 'framebuffer sample:' smoke/engine.txt | tail -1 || echo none)" | tee smoke/verdict.txt
           PID=$(tr -d '[:space:]' < smoke/pid.txt || true)
           [ -s smoke/crash.txt ] && { echo "::error::The app crashed on launch"; FAILED=1; }
           [ -n "${PID:-}" ] || { echo "::error::App process not running"; FAILED=1; }
@@ -589,7 +590,7 @@ jobs:
             echo "| boot | ${{ steps.boot.outcome }} |"
             echo "| verify | ${{ steps.verify.outcome }} |"
             echo ""
-            for f in smoke/crash.txt smoke/screenshot.txt smoke/apk-libs.txt smoke/engine.txt smoke/run.log \
+            for f in smoke/crash.txt smoke/verdict.txt smoke/screenshot.txt smoke/apk-libs.txt smoke/engine.txt smoke/run.log \
                      smoke/emulator.log smoke/boot.log smoke/avdmanager.log smoke/sdkmanager.log; do
               [ -s "$f" ] || continue
               echo "**$f (tail)**"

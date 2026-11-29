@@ -7,6 +7,7 @@ import com.k2dengine.assets.AssetManager
 import com.k2dengine.audio.AudioManager
 import com.k2dengine.input.InputManager
 import com.k2dengine.rendering.RenderManager
+import com.k2dengine.rendering.SpriteRenderer
 import com.k2dengine.scene.Scene
 import com.k2dengine.scene.SceneManager
 import com.k2dengine.scripting.ScriptManager
@@ -58,6 +59,7 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
     private var _frameCount = 0L
     private var _fpsTimer = 0f
     private var _logTimer = 0f
+    private var _totalFrames = 0L
     var currentFPS = 0
     
     // Configuration
@@ -191,9 +193,11 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
 
         // Prove that something is actually drawn (works even when the host
         // cannot screenshot the GL surface, e.g. software-rendered emulators)
-        if (Debug.enabled && (_frameCount == 60L || _frameCount == 240L)) {
+        _totalFrames++
+        if (Debug.enabled && (_totalFrames == 30L || _totalFrames == 150L)) {
             runCatching { logFramebufferSample() }
                 .onFailure { Gdx.app.log("K2DEngine", "framebuffer probe failed: $it") }
+            if (_totalFrames == 30L) runCatching { logLayoutDiagnostics() }
         }
         
         // Periodic health log (visible in logcat for CI smoke tests)
@@ -212,6 +216,27 @@ class Engine : ApplicationListener, CoroutineScope by CoroutineScope(SupervisorJ
         
         // Clear one-frame input edges once every system has seen them
         inputManager.endFrame()
+    }
+    
+    /** Logs what the renderer believes it is drawing (camera + first objects). */
+    private fun logLayoutDiagnostics() {
+        val cam = renderManager.activeCamera
+        Gdx.app.log(
+            "K2DEngine",
+            "camera: pos=${cam?.position} zoom=${cam?.zoom} " +
+                "viewport=${cam?.viewportWidth}x${cam?.viewportHeight} " +
+                "screen=${Gdx.graphics.width}x${Gdx.graphics.height}"
+        )
+        val objects = SceneManager.currentScene?.allObjects ?: return
+        for (go in objects.take(3)) {
+            val renderer = go.getComponent(SpriteRenderer::class.java)
+            val sprite = renderer?.sprite
+            Gdx.app.log(
+                "K2DEngine",
+                "object ${go.name}: pos=${go.transform.position} scale=${go.transform.scale} " +
+                    "sprite=${sprite != null} color=${renderer?.color}"
+            )
+        }
     }
     
     /**
